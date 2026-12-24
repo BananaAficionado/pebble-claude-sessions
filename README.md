@@ -46,7 +46,8 @@ With the phone's developer connection on, `pebble build && pebble install --phon
 
 ## Building the Mac app
 
-Needs Rust and Node.js. Build the watch app first, as the Mac app carries it.
+Needs Rust and Node.js. Build the watch app first, as the Mac app carries it, from a folder named
+`claude-sessions`, which is where the file gets its name.
 
     pebble build
     uv pip install --python bridge/.venv/bin/python pyinstaller==6.22.3

@@ -24,9 +24,9 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - run: uv tool install --python 3.13 pebble-tool==5.5.0
       - run: pebble sdk install 4.44 < /dev/null
-      - run: pebble build
+      - run: pebble build && mv build/*.pbw build/claude-sessions.pbw  # It's named after the folder.
       - uses: actions/upload-artifact@v5
-        with: {name: claude-sessions, path: build/claude-sessions.pbw}
+        with: {name: claude-sessions, path: build/claude-sessions.pbw, if-no-files-found: error}
   mac:
     needs: watch
     runs-on: macos-15
