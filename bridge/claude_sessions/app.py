@@ -108,8 +108,8 @@ class App:
             setup.write_script()
             setup.change_settings(True)
             setup.remove_agent()
+            setup.save(app=True)  # Before opening, so if the old one is slow to stop, the app still carries on next time.
             self._open()
-            setup.save(app=True)
 
     def turn_off(self, r):
         with self._lock:

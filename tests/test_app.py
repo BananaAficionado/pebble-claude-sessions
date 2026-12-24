@@ -119,6 +119,17 @@ class App(unittest.TestCase):
         self.start()
         self.assertFalse(self.ask("state")["ok"]["on"])
 
+    def test_it_waits_for_an_old_copy_and_carries_on_later(self):
+        old = subprocess.Popen([sys.executable, "-m", "claude_sessions", "run"], env=self.env)
+        self.phone()
+        self.assertIn("Another copy", self.ask("on")["error"])
+        self.assertFalse(self.ask("state")["ok"]["on"])
+        old.terminate()
+        old.wait(10)
+        self.stop()
+        self.start()
+        self.assertTrue(self.ask("state")["ok"]["connected"])
+
     def test_a_code_is_never_in_an_answer_or_an_error(self):
         said = json.dumps([self.ask(do) for do in ("on", "state", "pair", "new_code", "state")])
         key = json.loads(self.read("home/config.json"))["key"]
