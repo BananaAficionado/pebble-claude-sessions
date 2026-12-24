@@ -16,7 +16,7 @@ struct Reader {
   Layer *content, *bar, *hint, *star;
   TextLayer *said;
   void (*on_select)(void);
-  char title[64], subtitle[40], words[128];
+  char title[128], subtitle[40], words[128];
   char icon;
   GColor color, old_color;
   Section sections[MAX_SECTIONS];

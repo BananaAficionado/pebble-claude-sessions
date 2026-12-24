@@ -69,7 +69,6 @@ class Starts:
     def __init__(self):
         self._lock = threading.Lock()
         self._files = {}  # path: (changed, what it used)
-        self._path = None
         self._done = collections.OrderedDict()  # A request may be delivered twice, and must start one session.
 
     def _history(self):
@@ -107,16 +106,6 @@ class Starts:
                     "usual": {"model": most(models) or "opus", "effort": efforts},
                     "computer": {"model": family(settings.get("model")), "effort": settings.get("effortLevel") if settings.get("effortLevel") in EFFORTS else ""}}
 
-    def _search_path(self):
-        """The PATH your terminal has, so a session finds the same programs."""
-        if self._path is None:
-            try:
-                r = subprocess.run([os.environ.get("SHELL") or "/bin/zsh", "-lc", 'printf "%s" "$PATH"'], capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
-                self._path = r.stdout.strip().splitlines()[-1]
-            except (OSError, subprocess.TimeoutExpired, IndexError):
-                self._path = os.environ.get("PATH", "/usr/bin:/bin")
-        return self._path
-
     def start(self, model, effort, folder, text, nonce, own_mode=False):
         """It asks before doing things, on the watch too, unless `own_mode` leaves that to Claude Code's settings."""
         text = str(text).strip()
@@ -137,7 +126,7 @@ class Starts:
                 try:
                     code = subprocess.run([program, "--bg", "--model", model, "--effort", effort, "--name", name.lstrip("-") or "From the watch",
                                            *([] if own_mode else ["--permission-mode", "manual"]), "--", text],
-                                          cwd=folder, env={**clean_environment(), "PATH": self._search_path()}, stdin=subprocess.DEVNULL, stdout=said, stderr=said, timeout=45).returncode
+                                          cwd=folder, env=clean_environment(), stdin=subprocess.DEVNULL, stdout=said, stderr=said, timeout=45).returncode
                 except (OSError, subprocess.TimeoutExpired):
                     raise Refused("Claude Code took too long. Check on your computer whether it started.") from None
                 said.seek(0)

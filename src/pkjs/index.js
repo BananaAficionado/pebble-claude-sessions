@@ -114,7 +114,7 @@ function showAsk(a, wanted) {
 
 function showSessions(now) {
   tell('sessions', 0, '', null, pack(now.sessions.slice(0, 14).map(function (s) {
-    return [s.id, s.state, clean(s.title, 60), clean(s.line, 90).replace(/\n/g, ' '), ago(s.at), s.canReply ? '1' : '0',
+    return [s.id, s.state, clean(s.title, 90), clean(s.line, 90).replace(/\n/g, ' '), ago(s.at), s.canReply ? '1' : '0',
             s.step[1] && s.running ? s.step[0] + '/' + s.step[1] : '', String(s.seconds || 0), s.running ? '1' : '0'];
   })));
 }

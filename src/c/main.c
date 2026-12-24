@@ -43,6 +43,57 @@ enum { NEW, USAGE, EXTRAS };
 static uint16_t row_count(MenuLayer *menu, uint16_t section, void *context) { return s_sessions.count + EXTRAS; }
 static int16_t row_height(MenuLayer *menu, MenuIndex *index, void *context) { return index->row < s_sessions.count ? FIT(92, 80, 60) : FIT(72, 56, 42); }
 
+// A name too long for its row slides along while it's chosen, so all of it can be read. After a few times it rests, which
+// is kinder to the battery, until another row is chosen.
+#define SLIDE_WAIT_MS 700  // At each end, and short enough for fx_clock.
+#define SLIDE_PIXELS 70    // A second.
+#define SLIDE_TIMES 3
+static bool s_front;
+static AppTimer *s_slide;
+static int s_slide_from, s_slide_over;  // When it started, and how much of the name doesn't fit.
+
+// How far along the name is, or -1 once it rests.
+static int slide_now(void) {
+  int moving = s_slide_over * 1000 / SLIDE_PIXELS, once = moving + 2 * SLIDE_WAIT_MS, t = fx_clock() - s_slide_from;
+  if (t >= once * SLIDE_TIMES) return -1;
+  t = t % once - SLIDE_WAIT_MS;
+  return t <= 0 ? 0 : t >= moving ? s_slide_over : t * SLIDE_PIXELS / 1000;
+}
+
+static void slide_step(void *context) {
+  s_slide = NULL;
+  if (!s_front || !s_slide_over) return;
+  int at = slide_now();
+  layer_mark_dirty(menu_layer_get_layer(s_menu));
+  if (at >= 0) s_slide = app_timer_register(at == 0 || at == s_slide_over ? 60 : FX_FRAME_MS(10), slide_step, NULL);
+}
+
+static void slide_stop(void) {
+  if (s_slide) app_timer_cancel(s_slide);
+  s_slide = NULL;
+}
+
+static void slide_start(void) {
+  slide_stop();
+  s_slide_from = fx_clock();
+  s_slide_over = 0;  // Found out when the row is drawn.
+  s_slide = app_timer_register(SLIDE_WAIT_MS, slide_step, NULL);
+}
+
+static void draw_name(GContext *ctx, const char *name, GRect box, bool lit) {
+  GFont font = fonts_get_system_font(FONT_BODY_BOLD);
+  if (lit) {
+    GSize all = graphics_text_layout_get_content_size(name, font, GRect(0, 0, 2000, box.size.h), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+    s_slide_over = all.w > box.size.w ? all.w - box.size.w : 0;
+    int at = s_slide_over && s_slide ? slide_now() : -1;
+    if (at >= 0) {
+      graphics_draw_text(ctx, name, font, GRect(box.origin.x - at, box.origin.y, all.w + 4, box.size.h), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+      return;
+    }
+  }
+  graphics_draw_text(ctx, name, font, box, GTextOverflowModeTrailingEllipsis, TEXT_ALIGN, NULL);
+}
+
 static void draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *context) {
   GRect b = layer_get_bounds(cell);
   int aside = menu_aside(index->row), extra = index->row - s_sessions.count;
@@ -56,7 +107,7 @@ static void draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *c
   bool lit = menu_cell_layer_is_highlighted(cell);
   // Round rows away from the middle are cut short by the edge.
   int side = FIT(lit ? 26 : 46, 8, 6), width = b.size.w - 2 * side;
-  graphics_draw_text(ctx, s[2], fonts_get_system_font(FONT_BODY_BOLD), GRect(side + aside, FIT(3, -1, -2), width, 30), GTextOverflowModeTrailingEllipsis, TEXT_ALIGN, NULL);
+  draw_name(ctx, s[2], GRect(side + aside, FIT(3, -1, -2), width, 30), lit);
 
   char state[48], since[16];
   if (s[8][0] == '1') time_text(since, sizeof(since), atoi(s[7]) + (int)(time(NULL) - s_got));
@@ -89,9 +140,11 @@ static void on_select(MenuLayer *menu, MenuIndex *index, void *context) {
   else session_window_push(s[0], s[2], s[1]);
 }
 
-static void will_change(MenuLayer *menu, MenuIndex *now, MenuIndex before, void *context) { beat_wake(); }
+static void will_change(MenuLayer *menu, MenuIndex *now, MenuIndex before, void *context) {
+  beat_wake();
+  slide_start();
+}
 
-static bool s_front;
 static void keep_moving(void) {
   bool any = false;
   for (int i = 0; i < s_sessions.count; i++) any |= s_sessions.cell[i][8][0] == '1';
@@ -103,22 +156,25 @@ static void appear(Window *window) {
   s_front = true;
   menu_look(s_menu, g_look.accent, g_look.on_accent);
   beat_wake();
+  slide_start();
   keep_moving();
 }
 static void disappear(Window *window) {
   s_front = false;
+  slide_stop();
   keep_moving();
 }
 
 // Keeps the cursor on the same session when they change places, so select never opens another.
 static void show_sessions(const char *data) {
-  static char chosen[ID_SIZE];
+  static char chosen[ID_SIZE], name[128];
   int row = menu_layer_get_selected_index(s_menu).row;
   bool first = !s_sessions.count;
   static bool shown;
   static int extra;  // Which of the last rows it was on, if it was.
   extra = row - s_sessions.count;
   snprintf(chosen, sizeof(chosen), "%s", row < s_sessions.count ? s_sessions.cell[row][0] : "");
+  snprintf(name, sizeof(name), "%s", row < s_sessions.count ? s_sessions.cell[row][2] : "");
   table_parse(&s_sessions, data);
   s_got = time(NULL);
   menu_layer_reload_data(s_menu);
@@ -129,6 +185,7 @@ static void show_sessions(const char *data) {
   if (now < 0) now = 0;  // It has closed.
   menu_layer_set_selected_index(s_menu, MenuIndex(0, now), MenuRowAlignCenter, false);
   show_status(NULL, false);
+  if (s_front && now < s_sessions.count && strncmp(name, s_sessions.cell[now][2], sizeof(name) - 1)) slide_start();
   keep_moving();
   if (!shown) menu_enter(s_menu);
   shown = true;
@@ -200,6 +257,7 @@ static void load(Window *window) {
 }
 
 static void unload(Window *window) {
+  slide_stop();
   menu_leave(s_menu);
   star_destroy(s_star);
   layer_destroy(s_mark);

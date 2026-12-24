@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "The app's only window, which shows its own page and nothing from elsewhere.",
+  "windows": ["main"],
+  "permissions": ["core:event:default"]
+}

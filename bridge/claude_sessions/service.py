@@ -73,6 +73,13 @@ class Service:
         rows.sort(key=lambda r: (r["state"] != "needs", -r["at"]))
         return {"sessions": rows, "asks": asks}
 
+    def glance(self):
+        """What each session is doing, without having anything summarised for it."""
+        with self.hub.changed:
+            asked = {p.session for p in self.hub.pending.values() if p.output is None}
+        rows = [{"title": s["title"], "state": self._state(s, s["id"] in asked), "at": s["at"]} for s in self.sessions.running()]
+        return sorted(rows, key=lambda r: (r["state"] != "needs", -r["at"]))
+
     def state(self, seen="", wait=0):
         """Everything on the first screen. With `wait`, holds on until it differs from what was `seen`."""
         until = time.monotonic() + min(max(float(wait), 0), 25)

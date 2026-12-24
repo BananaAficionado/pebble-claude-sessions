@@ -69,9 +69,13 @@ def main():
     return 0
 
 
-if __name__ == "__main__":
+def run():
     try:
         code = main()
     except Exception:
         code = 0
     sys.exit(code)
+
+
+if __name__ == "__main__":
+    run()

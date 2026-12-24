@@ -376,7 +376,7 @@ class Summing(unittest.TestCase):
 
 class Settings(unittest.TestCase):
     def test_other_hooks_and_settings_are_left_alone(self):
-        from claude_sessions import __main__ as commands
+        from claude_sessions import setup as commands
         with tempfile.TemporaryDirectory() as folder:
             os.environ["CLAUDE_CONFIG_DIR"] = folder
             self.addCleanup(os.environ.pop, "CLAUDE_CONFIG_DIR")

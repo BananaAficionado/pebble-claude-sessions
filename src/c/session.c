@@ -3,7 +3,7 @@
 static Window *s_window;
 static Reader *s_reader;
 static Table s_data, s_replies;
-static char s_id[ID_SIZE], s_title[64], s_state[12];
+static char s_id[ID_SIZE], s_title[128], s_state[12];
 
 static bool needs(void) { return !strcmp(s_state, "needs"); }
 

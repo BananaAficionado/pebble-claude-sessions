@@ -18,7 +18,20 @@ questions, and `Stop`, which lets a reply wake a finished session. The prompt on
 
 ## Set up
 
-Needs macOS, Claude Code 2.1.355 or a later version, the Pebble SDK, and Tailscale on the Mac and the phone.
+Needs a Mac with Claude Code 2.1.355 or a later version, and Tailscale on the Mac and the phone.
+
+1. Open the disk image, and drag **Claude Sessions** to Applications. Open it from there. It lives in the menu bar.
+2. The window goes through the rest: connecting Claude Code, putting the app on the watch, pairing the phone, and signing in for summaries.
+
+Nothing on the Mac changes until you press Connect. That adds two hooks to `~/.claude/settings.json`, keeping the earlier file beside it.
+**Turn Off** takes them out again; do that before deleting the app. If the app is deleted first, the hooks do nothing.
+
+Until the app is notarised by Apple, macOS stops it the first time on any Mac but the one that built it. If you trust where you got it,
+choose Open Anyway in System Settings, Privacy & Security.
+
+Sessions that were already open may need one message, or a restart, before they can be answered from the watch.
+
+### From a terminal instead
 
     uv venv bridge/.venv
     uv pip install --python bridge/.venv/bin/python -r bridge/requirements.txt
@@ -28,14 +41,24 @@ Needs macOS, Claude Code 2.1.355 or a later version, the Pebble SDK, and Tailsca
     .venv/bin/python -m claude_sessions sign-in     # for summaries on your plan, and for new sessions
     .venv/bin/python -m claude_sessions pair        # copies the pairing code
 
-Then put the app on the watch, with the phone's developer connection on, and paste the pairing code in its settings in the Pebble app:
+With the phone's developer connection on, `pebble build && pebble install --phone PHONE-ADDRESS` puts the app on the watch. `uninstall` undoes
+`install`. The Mac app takes over from this when you press Connect, and the phone stays paired.
 
-    pebble build && pebble install --phone PHONE-ADDRESS
+## Building the Mac app
 
-`install` changes `~/.claude/settings.json` and keeps the earlier file beside it. `uninstall` takes the hooks and the bridge out again.
-Sessions that were already open may need one message, or a restart, before they can be answered from the watch.
+Needs Rust and Node.js. Build the watch app first, as the Mac app carries it.
+
+    pebble build
+    uv pip install --python bridge/.venv/bin/python pyinstaller==6.22.3
+    bridge/.venv/bin/python desktop/freeze.py       # the bridge, as a program that needs no Python
+    cd desktop && npx -y @tauri-apps/cli@2.11.5 build --ci --bundles app,dmg
+
+The app is a small Tauri program. It runs the bridge as its child and talks to it over a private pipe, not a port, and the bridge stops when
+the app does. The window never receives the pairing code; Copy puts it straight on the clipboard.
 
 ## Summaries
+
+Choose who writes them in the Mac app's window, or from a terminal:
 
     python -m claude_sessions summaries plan                 # Haiku, on your Claude plan (default)
     python -m claude_sessions summaries api                  # Haiku, through the Claude API
@@ -62,7 +85,7 @@ Open one on the Mac with `claude agents`.
 ## Limits
 
 - Only sessions on this Mac. Cloud sessions that don't run on it aren't shown.
-- The Mac has to be awake.
+- The Mac has to be awake. The Mac app can keep it from sleeping by itself, but not with the lid closed.
 - The Claude iPhone app can't be reached from a Pebble app, and its choice of model can't be read.
 - Claude Code's own safety checks, such as for odd file names, can insist on an answer at the computer. The watch says so.
 - Plan limits are as old as the watch says: they're what the Claude app last noted. Token counts are for this Mac, counted live.
@@ -73,7 +96,7 @@ Open one on the Mac with `claude agents`.
 
 - The bridge listens on Tailscale and on the Mac itself only, never on the home network or the internet.
 - Everything is also encrypted with a key made on first use. **The pairing code contains it, so treat it as a password.** To replace it,
-  run `pair --new` and pair the phone again.
+  choose New Code in the Mac app, or run `pair --new`, and pair the phone again.
 - Old messages can't be sent again, and each answer counts once.
 - Allow covers the one request shown and never adds a rule. The menu opens on Deny. If a request is too long for the watch, it says how much is missing.
 - Anyone holding the paired phone or watch can answer your sessions.
@@ -82,6 +105,8 @@ Open one on the Mac with `claude agents`.
 ## Tests
 
     bridge/.venv/bin/python -m unittest discover -s tests -p 'test_bridge.py'
+    bridge/.venv/bin/python -m unittest discover -s tests -p 'test_app.py'       # what the Mac app asks of the bridge
+    python3 desktop/try_it.py "desktop/target/release/bundle/macos/Claude Sessions.app/Contents/MacOS/claude-sessions"
     node tests/phone.js
     bridge/.venv/bin/python tests/test_claude.py /path/to/claude    # real Claude Code with a stand-in model, free
 

@@ -29,6 +29,12 @@ def _derive(secret, purpose):
 
 class Channel:
     def __init__(self, key, clock=time.time):
+        self._clock = clock
+        self._lock = threading.Lock()
+        self.use(key)
+
+    def use(self, key):
+        """From now on only this key counts."""
         if not re.fullmatch(r"[0-9a-f]{64}", key):
             raise ValueError("the key must be 64 hexadecimal characters: openssl rand -hex 32")
         secret = bytes.fromhex(key)
@@ -36,9 +42,8 @@ class Channel:
         self._requests = _derive(secret, b"request")
         self._answers = _derive(secret, b"answer")
         self._nonces = _derive(secret, b"answer-nonce")
-        self._clock = clock
-        self._lock = threading.Lock()
         self._seen = {}
+        self.heard = 0  # When the paired phone last asked for something.
 
     def open(self, wire):
         """The request inside, and its nonce. Raises Rejected for anything we didn't write just now."""
@@ -58,6 +63,7 @@ class Channel:
             if nonce in self._seen:
                 raise Rejected("repeated")
             self._seen[nonce] = now
+            self.heard = now
         return request, nonce.hex()
 
     def seal(self, request_nonce, status, body):
