@@ -26,10 +26,17 @@ function request(body, timeout, done) {
   var xhr = new XMLHttpRequest();
   var finished = false;
   function finish(error, data) {
-    if (!finished) { finished = true; done(error, data); }
+    if (finished) return;
+    finished = true;
+    clearTimeout(limit);
+    done(error, data);
   }
+  // The Pebble app on an iPhone ignores xhr.timeout.
+  var limit = setTimeout(function () {
+    finish(UNREACHABLE);
+    try { xhr.abort(); } catch (e) {}
+  }, timeout);
   xhr.open('POST', s.url + '/v1');
-  xhr.timeout = timeout;
   xhr.setRequestHeader('Content-Type', 'text/plain');
   xhr.onload = function () {
     if (xhr.status === 403) return finish("Your computer refused the key. Pair again, and check this phone's clock.");
@@ -43,8 +50,21 @@ function request(body, timeout, done) {
     if (answer.status === 200) finish(null, answer.body);
     else finish(answer.body.error);
   };
-  xhr.onerror = xhr.ontimeout = function () { finish(UNREACHABLE); };
+  xhr.onerror = function () { finish(UNREACHABLE); };
   try { xhr.send(sealed.wire); } catch (e) { xhr.onerror(); }
+}
+
+// iOS pauses the Pebble app when nothing is happening, and drops its connections. The next request may find that out, so
+// one that fails at once is tried again. Only for asking: act() has its own way, as those must count once.
+function ask(body, timeout, done) {
+  var tries = 0;
+  (function attempt() {
+    var began = Date.now();
+    request(JSON.parse(JSON.stringify(body)), timeout, function (error, data) {
+      if (error === UNREACHABLE && Date.now() - began < 5000 && ++tries < 3) return setTimeout(attempt, 400);
+      done(error, data);
+    });
+  })();
 }
 
 function clean(text, max) {
@@ -128,8 +148,13 @@ function finishedOne(before, now) {
 function follow() {
   if (following) return;
   following = true;
+  var lost = 0;
   (function again() {
-    request({ op: 'state', seen: last ? last.mark : '', wait: last ? WAIT : 0 }, (WAIT + 20) * 1000, function (error, now) {
+    var wait = last && !lost ? WAIT : 0;
+    request({ op: 'state', seen: last ? last.mark : '', wait: wait }, (wait + 10) * 1000, function (error, now) {
+      // The one left waiting is what a pause breaks, so the watch only hears of it if asking again fails too.
+      if (error === UNREACHABLE && ++lost < 3) return setTimeout(again, 400);
+      lost = 0;
       if (error) {
         last = null;
         askShown = '';
@@ -180,7 +205,7 @@ function stepRows(steps) {
 var againTimer = null;
 function showSession(id, quietly) {
   clearTimeout(againTimer);
-  request({ op: 'session', id: id }, 20000, function (error, s) {
+  ask({ op: 'session', id: id }, 20000, function (error, s) {
     if (open !== id) return;
     if (error) return quietly ? null : tell('session', 0, id, error);
     // Sooner when a summary is on its way, and now and then while tokens are being spent.
@@ -233,7 +258,7 @@ function startingPoint(o, s, before) {
 }
 
 function showChoices(seq) {
-  request({ op: 'options' }, 30000, function (error, o) {
+  ask({ op: 'options' }, 30000, function (error, o) {
     if (error) return tell('new', seq, '', error);
     if (!o.folders.length) return tell('new', seq, '', 'No trusted folders. Open Claude Code in one on your computer first.');
     choices = o;
@@ -291,7 +316,7 @@ var commands = {
     if (a) showAsk(a, true);
   },
   usage: function (seq) {
-    request({ op: 'usage' }, 30000, function (error, u) {
+    ask({ op: 'usage' }, 30000, function (error, u) {
       if (error) return tell('usage', seq, '', error);
       var rows = [], p = u.plan;
       // What it is, its symbol, a heading, the text, and how full a bar is.

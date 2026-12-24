@@ -2,7 +2,7 @@
 //   node tests/phone.js
 var assert = require('assert');
 var secure = require('../src/pkjs/secure');
-var KEY = 'ab'.repeat(32), sent = [], asked = [], handlers = {}, answers = {};
+var KEY = 'ab'.repeat(32), sent = [], asked = [], handlers = {}, answers = {}, drops = 0, hangs = 0;
 var store = { settings: JSON.stringify({ url: 'http://bridge', key: KEY }) };
 
 // The real thing first: each direction has its own key, and an answer only fits its own request.
@@ -11,6 +11,8 @@ var sealed = secure.seal(KEY, { op: 'state' });
 assert.ok(sealed.wire.length > 1000 && sealed.wire.indexOf(sealed.nonce) === 0);
 assert.throws(function () { secure.open(KEY, sealed.wire, sealed.nonce); });
 
+var clock = global.setTimeout;  // Twenty times as fast.
+global.setTimeout = function (then, ms) { return clock(then, ms / 20); };
 secure.seal = function (key, body) { return { wire: JSON.stringify(body), nonce: '' }; };
 secure.open = function (key, text) { return JSON.parse(text); };
 global.localStorage = { getItem: function (k) { return k in store ? store[k] : null; }, setItem: function (k, v) { store[k] = v; } };
@@ -18,9 +20,12 @@ global.Pebble = { addEventListener: function (n, f) { handlers[n] = f; }, sendAp
 global.XMLHttpRequest = class {
   open() {}
   setRequestHeader() {}
+  abort() {}
   send(wire) {
     var body = JSON.parse(wire);
     asked.push(body);
+    if (drops > 0) { drops--; return setTimeout(this.onerror, 5); }
+    if (hangs > 0) { hangs--; return; }
     if (!(body.op in answers)) return;
     this.status = 200;
     this.responseText = JSON.stringify(answers[body.op]);
@@ -102,5 +107,43 @@ assert.strictEqual(watch('state')[0].CMD, 'setup');
 handlers.configmessage({ data: { type: 'save', code: 'nonsense' }, respond: function (r) { assert.ok(/whole pairing code/.test(r.message)); } });
 handlers.configmessage({ data: { type: 'save', code: ' 100.1.2.3:8795#' + KEY.toUpperCase() + '\n' }, respond: function (r) { assert.ok(r.ok, r.message); } });
 assert.strictEqual(JSON.parse(store.settings).url, 'http://100.1.2.3:8795');
-console.log('The phone side works.');
-process.exit();
+
+// iOS pauses the Pebble app and drops its connections, so one that's gone is tried again before the watch hears of it.
+function errors() { return sent.filter(function (m) { return m.ERROR; }); }
+function after(ms, then) { setTimeout(then, ms); }
+watch('state');
+after(500, function () {
+  sent = []; drops = 2;
+  after(2500, function () {
+    assert.strictEqual(drops, 0);
+    assert.deepStrictEqual(errors(), []);
+    assert.ok(sent.some(function (m) { return m.CMD === 'sessions'; }), 'It carries on');
+    sent = []; drops = 1;
+    handlers.appmessage({ payload: { CMD: 'usage', SEQ: 1, ID: '' } });
+    after(1500, function () {
+      assert.deepStrictEqual(errors(), []);
+      assert.ok(sent.some(function (m) { return m.CMD === 'usage'; }));
+      // A computer that's really gone is still said to be, and found again.
+      sent = []; drops = Infinity;
+      after(2500, function () {
+        assert.ok(errors().length === 1 && /reach your computer/.test(errors()[0].ERROR));
+        drops = 0; sent = [];
+        after(5500, function () {
+          assert.ok(sent.some(function (m) { return m.CMD === 'sessions' && m.DATA; }));
+          // Nor does one that never answers hold it up for good.
+          sent = []; hangs = 1;
+          after(32000, function () {
+            assert.strictEqual(hangs, 0);
+            assert.deepStrictEqual(errors(), []);
+            sent = [];
+            after(3000, function () {
+              assert.ok(sent.some(function (m) { return m.CMD === 'sessions'; }));
+              console.log('The phone side works.');
+              process.exit();
+            });
+          });
+        });
+      });
+    });
+  });
+});
