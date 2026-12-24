@@ -1,0 +1,106 @@
+// Checks what the phone sends the watch, with the encryption left out.
+//   node tests/phone.js
+var assert = require('assert');
+var secure = require('../src/pkjs/secure');
+var KEY = 'ab'.repeat(32), sent = [], asked = [], handlers = {}, answers = {};
+var store = { settings: JSON.stringify({ url: 'http://bridge', key: KEY }) };
+
+// The real thing first: each direction has its own key, and an answer only fits its own request.
+var nacl = require('../src/pkjs/vendor/nacl-fast');
+var sealed = secure.seal(KEY, { op: 'state' });
+assert.ok(sealed.wire.length > 1000 && sealed.wire.indexOf(sealed.nonce) === 0);
+assert.throws(function () { secure.open(KEY, sealed.wire, sealed.nonce); });
+
+secure.seal = function (key, body) { return { wire: JSON.stringify(body), nonce: '' }; };
+secure.open = function (key, text) { return JSON.parse(text); };
+global.localStorage = { getItem: function (k) { return k in store ? store[k] : null; }, setItem: function (k, v) { store[k] = v; } };
+global.Pebble = { addEventListener: function (n, f) { handlers[n] = f; }, sendAppMessage: function (m, done) { sent.push(m); done(); } };
+global.XMLHttpRequest = class {
+  open() {}
+  setRequestHeader() {}
+  send(wire) {
+    var body = JSON.parse(wire);
+    asked.push(body);
+    if (!(body.op in answers)) return;
+    this.status = 200;
+    this.responseText = JSON.stringify(answers[body.op]);
+    this.onload();
+  }
+};
+var js = require('../src/pkjs/index.js');
+function watch(cmd, id, text, seq) { sent = []; asked = []; handlers.appmessage({ payload: { CMD: cmd, SEQ: seq || 9, ID: id || '', TEXT: text } }); return sent; }
+function rows(m) { return m.DATA.split('\x1e').map(function (r) { return r.split('\x1f'); }); }
+function ok(body) { return { status: 200, body: body }; }
+
+answers.state = ok({ mark: 'a', sessions: [{ id: 's1', state: 'needs', title: 'One\x1f', line: 'Run\na command', at: Date.now() / 1000 - 300, canReply: true, step: [2, 5], seconds: 65, running: true }],
+                     asks: [{ id: 'r1', session: 's1', kind: 'permission', name: 'One', title: 'Run a command', detail: 'rm x', hidden: 12 }] });
+var out = watch('state');
+assert.deepStrictEqual(rows(out[0]), [['s1', 'needs', 'One', 'Run a command', '5m', '1', '2/5', '65', '1']]);
+assert.deepStrictEqual(rows(out[1])[0].slice(0, 7), ['r1', 's1', 'permission', 'One', 'Run a command', 'rm x', '12']);
+
+// Only the two exact words decide anything, and each decision keeps its number.
+answers.decide = ok({ status: 'done' });
+watch('decide', 'r1', 'allow', 77);
+assert.deepStrictEqual(asked, [{ op: 'decide', id: 'r1', allow: true, nonce: 'watch-77' }]);
+watch('decide', 'r1', 'deny');
+assert.strictEqual(asked[0].allow, false);
+watch('decide', 'r1', '');
+assert.strictEqual(asked.length, 0);
+watch('constructor');  // Not a command.
+
+answers.answer = ok({ status: 'more' });
+watch('answer', 'r1', '2\x1fBlue');
+assert.deepStrictEqual([asked[0].number, asked[0].text], [2, 'Blue']);
+
+var session = { id: 's1', state: 'done', title: 'One', at: 0, canReply: true, steps: [['Look', 'completed'], ['Build', 'completed']], prompt: 'Go', activity: '', summary: 'It works.', by: 'Haiku', coming: false,
+                ask: 'Commit it?', message: 'word '.repeat(500), cut: 5000, offers: ['Commit it'], general: ['Continue'], queued: 0, tokens: 90000, window: 200000, wrote: 15234, seconds: 754, running: false, asks: [] };
+answers.session = ok(session);
+out = watch('session', 's1');
+assert.deepStrictEqual(rows(out[0]), [['1', 'Commit it'], ['0', 'Continue']]);
+var said = rows(out[1]);
+assert.deepStrictEqual(said[0].slice(3), ['1', '754', '0', '15k', '45%']);
+assert.deepStrictEqual(said.slice(1, 6), [['t', '?', 'Claude asks', 'Commit it?', ''], ['t', '=', 'Summary · Haiku', 'It works.', ''], ['s', 'l', 'Steps · 2 of 2 done', 'Look', '2'],
+                                          ['s', 'l', '', 'Build', '2'], ['t', 'b', 'You said', 'Go', '']]);
+assert.ok(said.length <= 28 && Buffer.byteLength(out[1].DATA) <= 6000);
+watch('close');
+
+// A long list keeps the step being worked on in sight.
+var many = [];
+for (var i = 0; i < 30; i++) many.push(['Step ' + i, i < 20 ? 'completed' : i === 20 ? 'in_progress' : 'pending']);
+said = js.stepRows(many);
+assert.strictEqual(said.length, 12);
+assert.ok(said.some(function (r) { return r[4] === '1' && r[3] === 'Step 20'; }) && said[0][2] === 'Steps · 20 of 30 done');
+assert.ok(js.pieces('a'.repeat(2000), 450).every(function (p) { return p.length <= 450; }));
+
+answers.usage = ok({ summaries: { on: true, by: 'Haiku', problem: '' }, plan: { at: Date.now() / 1000 - 7200, five: null, week: 42 }, tokens: { five: [2400000, 465000], week: [1, 2] } });
+said = rows(watch('usage')[0]);
+assert.deepStrictEqual(said.slice(0, 3), [['t', 't', '5-hour limit', 'Not known', ''], ['p', 'c', 'Weekly limit', '42% used', '42'], ['t', '', '', 'As of 2h ago, when the Claude app last noted it.', '']]);
+
+// New sessions begin at what's usual, until a setting or an earlier choice says otherwise.
+answers.options = ok({ models: ['opus', 'sonnet'], efforts: ['low', 'medium', 'high'], folders: [{ path: '/a', name: 'a' }, { path: '/b', name: 'b' }],
+                       usual: { model: 'opus', effort: { opus: 'high', sonnet: 'medium' } }, computer: { model: 'sonnet', effort: '' } });
+assert.deepStrictEqual(rows(watch('new')[0]).slice(0, 3), [['0', '0'], ['m', 'Opus', '2'], ['m', 'Sonnet', '1']]);
+answers.start = ok({ status: 'started' });
+out = watch('start', '', '1\x1f0\x1f1\x1fTidy the notes', 80);
+assert.deepStrictEqual(asked, [{ op: 'start', model: 'sonnet', effort: 'low', folder: '/b', text: 'Tidy the notes', ownMode: false, nonce: 'watch-80' }]);
+assert.strictEqual(out[0].DATA, 'started');
+assert.ok(watch('start', '', '7\x1f0\x1f1\x1fHi')[0].ERROR && !asked.length);
+assert.deepStrictEqual(rows(watch('new')[0])[0], ['0', '1']);  // Only the folder is remembered, as what's usual comes first.
+function set(m) { m.type = 'start'; handlers.configmessage({ data: m, respond: function () {} }); }
+set({ model: 'last', effort: 'last' });
+assert.deepStrictEqual(rows(watch('new')[0]).slice(0, 3), [['1', '1'], ['m', 'Opus', '2'], ['m', 'Sonnet', '0']]);
+set({ model: 'computer', effort: 'computer' });
+assert.deepStrictEqual(rows(watch('new')[0]).slice(0, 3), [['1', '1'], ['m', 'Opus', '2'], ['m', 'Sonnet', '1']]);
+set({ model: 'opus', effort: 'low', asks: 'own' });
+set({ model: 'nonsense' });
+assert.deepStrictEqual(rows(watch('new')[0]).slice(0, 2), [['0', '1'], ['m', 'Opus', '0']]);
+watch('start', '', '0\x1f0\x1f0\x1fHi');
+assert.strictEqual(asked[0].ownMode, true);
+
+store.settings = '{}';
+assert.strictEqual(watch('state')[0].CMD, 'setup');
+handlers.configmessage({ data: { type: 'save', code: 'nonsense' }, respond: function (r) { assert.ok(/whole pairing code/.test(r.message)); } });
+handlers.configmessage({ data: { type: 'save', code: ' 100.1.2.3:8795#' + KEY.toUpperCase() + '\n' }, respond: function (r) { assert.ok(r.ok, r.message); } });
+assert.strictEqual(JSON.parse(store.settings).url, 'http://100.1.2.3:8795');
+console.log('The phone side works.');
+process.exit();

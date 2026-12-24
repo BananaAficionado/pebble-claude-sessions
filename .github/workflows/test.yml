@@ -1,0 +1,28 @@
+name: Tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  bridge:
+    runs-on: macos-15  # The bridge only runs on a Mac for now.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.13"}
+      - uses: actions/setup-node@v5
+        with: {node-version: "22"}
+      - run: pip install -q -r bridge/requirements.txt
+      - run: python -m unittest discover -s tests -p 'test_bridge.py'
+      - run: node tests/phone.js
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - run: uv tool install --python 3.13 pebble-tool==5.5.0
+      - run: pebble sdk install 4.44 < /dev/null
+      - run: pebble build
+      - uses: actions/upload-artifact@v5
+        with: {name: claude-sessions, path: build/claude-sessions.pbw}

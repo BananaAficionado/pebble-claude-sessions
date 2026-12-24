@@ -1,0 +1,2 @@
+anthropic>=2.25
+PyNaCl>=1.6

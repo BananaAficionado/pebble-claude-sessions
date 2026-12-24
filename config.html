@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Sessions</title>
+<style>
+  :root { color-scheme: light dark; --page: #fff; --text: #1a1816; --dim: #666059; --line: #e2ddd6; --edge: #8f877d; --field: #8f4a24; --act: #8f4a24; --on-act: #fff; --good: #12733a; --bad: #b3261e; font: 17px/1.45 -apple-system, system-ui, sans-serif; }
+  @media (prefers-color-scheme: dark) { :root { --page: #191715; --text: #f0ece7; --dim: #aaa299; --line: #35312d; --edge: #766e65; --field: #5f3016; --act: #f0a67c; --on-act: #2b1407; --good: #6cd193; --bad: #ff9a92; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding-bottom: 32px; color: var(--text); background: var(--page); }
+  header { padding: 24px 20px; color: #fff; background: var(--field); }
+  header > *, section { max-width: 520px; margin: 0 auto; } h1 { font-size: 28px; line-height: 1.15; } header p { margin-top: 4px; }
+  section { padding: 24px 0; width: calc(100% - 40px); } section + section { border-top: 1px solid var(--line); }
+  h2 { margin: 0 0 8px; font-size: 20px; } p, ol { margin: 0 0 12px; } ol { padding-left: 24px; } li { margin-bottom: 8px; }
+  .dim { color: var(--dim); font-size: 15px; } code { font-size: 15px; } label { display: block; margin-bottom: 6px; font-weight: 600; }
+  input, select { width: 100%; padding: 12px; font: inherit; color: inherit; background: var(--page); border: 1px solid var(--edge); border-radius: 6px; }
+  select { margin-bottom: 16px; }
+  input[type=checkbox] { width: 22px; height: 22px; margin: 0 8px 0 0; vertical-align: -5px; accent-color: var(--act); }
+  button { display: block; width: 100%; margin: 12px 0 0; padding: 13px; font: inherit; font-weight: 600; color: var(--on-act); background: var(--act); border: 0; border-radius: 6px; }
+  button:disabled { opacity: .45; } :focus-visible { outline: 3px solid var(--act); outline-offset: 2px; }
+  #status { margin: 12px 0 0; } #status:empty, #paired:empty { display: none; } .good { color: var(--good); } .bad { color: var(--bad); }
+</style>
+<header>
+  <h1>Claude Sessions</h1>
+  <p>Check on Claude Code from your watch, and answer it.</p>
+</header>
+<section>
+  <h2>Pair with your computer</h2>
+  <p id="paired" class="dim"></p>
+  <ol>
+    <li>On the computer, run the bridge’s <b>pair</b> command.</li>
+    <li>It copies the code. With Handoff on, you can paste it here.</li>
+    <li>Paste it here. Keep Tailscale on. If the Pebble app asks whether Claude Sessions may reach an address, allow it.</li>
+  </ol>
+  <label for="code">Pairing code</label>
+  <input id="code" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="100.x.y.z:8795#...">
+  <button id="save" disabled>Pair</button>
+  <p id="status" role="status">Connecting to the app…</p>
+</section>
+<section>
+  <h2>New sessions</h2>
+  <p class="dim">What the watch starts with. You can still change it there each time.</p>
+  <label for="model">Model</label>
+  <select id="model" disabled>
+    <option value="usual">The one I use most</option><option value="last">The last one I picked on the watch</option><option value="computer">Claude Code’s default on the computer</option>
+    <option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option><option value="fable">Fable</option>
+  </select>
+  <label for="effort">Effort</label>
+  <select id="effort" disabled>
+    <option value="usual">What I use most with that model</option><option value="last">What I last picked on the watch</option><option value="computer">Claude Code’s default on the computer</option>
+    <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option><option value="max">Max</option>
+  </select>
+  <label for="asks">Before Claude does something</label>
+  <select id="asks" disabled>
+    <option value="ask">Ask me, on the watch too</option><option value="own">Leave it to Claude Code’s own settings</option>
+  </select>
+  <p class="dim">Sessions run on your computer, in a folder Claude Code already trusts. The Claude app on your phone keeps its choice of model to itself, so it can’t be read from here.</p>
+</section>
+<section>
+  <h2>Look</h2>
+  <label><input id="dark" type="checkbox" disabled> Dark mode</label>
+</section>
+<section>
+  <h2>Open it when Claude needs you</h2>
+  <p class="dim">Pebble apps can’t start by themselves, but an iPhone shortcut can open this one. It needs Remote Control turned on for the session, so that the Claude app sends notifications.</p>
+  <ol>
+    <li>In Apple’s <b>Shortcuts</b>, tap <b>+</b>, then <b>Automation</b>, then <b>Notification</b>.</li>
+    <li>Choose the <b>Claude</b> app.</li>
+    <li>Add the action <b>Launch Watch App on Watch</b>, from Pebble, and choose <b>Claude Sessions</b>.</li>
+    <li>Turn <b>Automation</b> on and <b>Notify</b> off.</li>
+  </ol>
+</section>
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  var say = function (text, look) { $('status').textContent = text; $('status').className = look || ''; };
+  Pebble.addEventListener('ready', function (e) {
+    if (e.target !== 'pkjs') return;
+    Pebble.sendMessage('pkjs', { type: 'load' }).then(function (s) {
+      $('paired').textContent = s.url ? 'Paired with ' + s.url.replace(/^https?:\/\//, '') + '.' : '';
+      $('save').disabled = $('dark').disabled = false;
+      $('dark').checked = s.dark;
+      ['model', 'effort', 'asks'].forEach(function (k) { $(k).value = s[k]; $(k).disabled = false; });
+      say('');
+    });
+  });
+  $('dark').onchange = function () { Pebble.sendMessage('pkjs', { type: 'dark', on: $('dark').checked }); };
+  ['model', 'effort', 'asks'].forEach(function (k) {
+    $(k).onchange = function () { var m = { type: 'start' }; m[k] = $(k).value; Pebble.sendMessage('pkjs', m); };
+  });
+  $('save').onclick = function () {
+    say('Testing…');
+    $('save').disabled = true;
+    Pebble.sendMessage('pkjs', { type: 'save', code: $('code').value }).then(function (r) {
+      say(r.message, r.ok ? 'good' : 'bad');
+      if (r.ok) $('code').value = '';
+    }, function () {
+      say("The app didn't answer. Open it on the watch and try again.", 'bad');
+    }).then(function () { $('save').disabled = false; });
+  };
+</script>
+</html>
