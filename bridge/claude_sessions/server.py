@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import TCPServer
 
 from .hub import Refused
 from .secure import Rejected
@@ -77,6 +78,11 @@ def phone_server(service, channel, address, port):
             self._send(200, channel.seal(nonce, status, body))
 
     class Server(ThreadingHTTPServer):
+        def server_bind(self):
+            """Without looking up this computer's name, as macOS may then ask about finding devices on the network."""
+            TCPServer.server_bind(self)
+            self.server_name, self.server_port = self.server_address[:2]
+
         daemon_threads = True
 
     return Server((address, port), Handler)

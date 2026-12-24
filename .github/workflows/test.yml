@@ -32,6 +32,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
+      - run: screencapture -x /tmp/before.png
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: {python-version: "3.13"}
@@ -45,6 +46,7 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_app.py'
         env:
           CLAUDE_SESSIONS_PROGRAM: ${{ github.workspace }}/desktop/bridge/claude-sessions-bridge
+      - run: mkdir pictures && mv /tmp/before.png pictures/ && screencapture -x pictures/after-tests.png
       - run: npx -y @tauri-apps/cli@2.11.5 build --ci --bundles app,dmg -- --locked
         working-directory: desktop
       - name: Install it and try it, as a person would
