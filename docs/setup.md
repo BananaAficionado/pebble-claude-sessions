@@ -25,9 +25,9 @@ copy of the earlier file beside it. The app then opens at login, and lives in th
 
 ## 2. The watch
 
-1. In the Mac app, press **Show the File**, or download
-   [claude-sessions.pbw](https://github.com/BananaAficionado/pebble-claude-sessions/releases/latest/download/claude-sessions.pbw) on the phone.
-2. AirDrop it to the iPhone, and open it with the **Pebble** app.
+On the iPhone, open [Claude Sessions in the Pebble store](https://apps.repebble.com/a6b5101f816b40cfbd05c926) and install it.
+
+To do it without the store, press **Show the File** in the Mac app, AirDrop it to the iPhone, and open it with the **Pebble** app.
 
 ## 3. The phone
 
@@ -58,7 +58,8 @@ app sends notifications.
 ## Updates
 
 In the Mac app, press **Check for Updates**. It only looks when you ask. If there's a new version, download it, and drag it to **Applications**
-over the old one. Then put the new watch app on your watch too: press **Show the File** next to **Watch app**.
+over the old one. The watch app's updates come from the Pebble store.
+If you didn't install it from there, press **Show the File** next to **Watch app** and put the new one on your watch too.
 
 ## If something's wrong
 

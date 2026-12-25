@@ -6,7 +6,7 @@
 
 **Check on Claude Code, and answer it, from a Pebble Time, Time 2 or Round 2.**
 
-[Get started](#get-started) · [Downloads](https://github.com/BananaAficionado/pebble-claude-sessions/releases/latest) · [Help](https://github.com/BananaAficionado/pebble-claude-sessions/issues)
+[Get started](#get-started) · [Watch app](https://apps.repebble.com/a6b5101f816b40cfbd05c926) · [Downloads](https://github.com/BananaAficionado/pebble-claude-sessions/releases/latest) · [Help](https://github.com/BananaAficionado/pebble-claude-sessions/issues)
 
 <img src="docs/demo.gif" width="300" alt="A black Pebble Time 2. A list shows three Claude Code sessions, and one is opened to show its time, tokens and steps. Another session asks to run a command, and it's allowed. A third asks whether to commit, and the suggested answer is sent. Last, a new session is started by voice.">
 
@@ -21,7 +21,7 @@ You need a Mac that runs [Claude Code](https://claude.com/claude-code), 2.1.355 
 | | Step by step | Download |
 |---|---|---|
 | **1. Mac app** | **[Set up the Mac](docs/setup.md#1-the-mac)** | [Apple Silicon](https://github.com/BananaAficionado/pebble-claude-sessions/releases/latest/download/Claude-Sessions-Mac-Apple-Silicon.dmg) |
-| **2. Watch app** | **[Put it on the watch](docs/setup.md#2-the-watch)** | [claude-sessions.pbw](https://github.com/BananaAficionado/pebble-claude-sessions/releases/latest/download/claude-sessions.pbw), also inside the Mac app |
+| **2. Watch app** | **[Put it on the watch](docs/setup.md#2-the-watch)** | [Pebble store](https://apps.repebble.com/a6b5101f816b40cfbd05c926), or [the file](https://github.com/BananaAficionado/pebble-claude-sessions/releases/latest/download/claude-sessions.pbw) |
 | **3. Pairing** | **[Pair the phone](docs/setup.md#3-the-phone)** | |
 
 Then, if you like:
