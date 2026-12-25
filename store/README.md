@@ -4,7 +4,7 @@
 **It isn't in the store yet.**
 
 - Name: Claude Sessions. Category: Tools & Utilities.
-- Source code: this repository, once it's public. Until then leave the field empty, as the link wouldn't open for anyone.
+- Source code: https://github.com/BananaAficionado/pebble-claude-sessions
 - App visibility: **Unlisted**, so it isn't in search or categories, but anyone with its link can install it. **Hidden** closes the link too.
 - Upload `claude-sessions.pbw` from the latest release.
 
@@ -19,5 +19,5 @@ review. Listed apps are also copied to archive.org.
 
 The demo comes first for each watch. They're all from the emulator, with made-up sessions.
 
-Before it's listed for everyone: make the repository public, as the description and guides link to it, and turn on private vulnerability
-reporting in its settings, which `docs/security.md` relies on.
+The mascot in the banners is Anthropic's, as `description.txt` says. If Anthropic or the store asks for it to go, take `mascot` out of
+`draw.py` and draw the banners again.

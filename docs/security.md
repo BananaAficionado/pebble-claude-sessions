@@ -15,7 +15,8 @@
   how much is missing.
 - Sessions started from the watch ask before doing things, unless you choose otherwise in the app's settings, and only run in folders
   Claude Code already trusts.
-- The pairing key is in a file only your Mac account can read. API keys are in the Mac's Keychain. The app's window never receives either.
+- The pairing key is in a file only your Mac account can read. The app's window never
+  receives it. API keys you enter are kept in the Mac's Keychain.
 
 ## What leaves the Mac
 
