@@ -1,117 +1,117 @@
-# Claude Sessions
+<div align="center">
 
-Check on Claude Code from a Pebble, and answer it. For Pebble Round 2, Time 2 and Time.
+<img src="docs/icon.png" width="88" alt="">
 
-- **Sessions:** each one running on the computer, with its state, time and step.
-- **One session:** time, tokens, how full the context is, a checklist of its steps, what it's doing now, a short summary, and its full message.
-- **Reply:** Claude's own suggested answers, quick replies, or your voice.
-- **Permission:** read the exact request, then Deny or Allow once. Claude's questions can be answered too.
-- **New session:** say what to do, and choose the model, effort and folder.
-- **Usage:** plan limits, tokens, and who writes the summaries.
+# Claude Sessions for Pebble
+
+**Check on Claude Code, and answer it, from a Pebble Time, Time 2 or Round 2.**
+
+[Get started](#get-started) · [Downloads](https://github.com/BananaAficionado/pebble-claude-sessions/releases/latest) · [Help](https://github.com/BananaAficionado/pebble-claude-sessions/issues)
+
+<img src="docs/demo.gif" width="300" alt="A black Pebble Time 2. A list shows three Claude Code sessions, and one is opened to show its time, tokens and steps. Another session asks to run a command, and it's allowed. A third asks whether to commit, and the suggested answer is sent. Last, a new session is started by voice.">
+
+<sub>A session's progress, a permission request, a suggested answer, and a new session by voice. Recorded in the Pebble emulator with made-up sessions.</sub>
+
+</div>
+
+## Get started
+
+You need a Mac that runs [Claude Code](https://claude.com/claude-code), 2.1.355 or later, and [Tailscale](https://tailscale.com) (free) on the Mac and your iPhone.
+
+| | Step by step | Download |
+|---|---|---|
+| **1. Mac app** | **[Set up the Mac](docs/setup.md#1-the-mac)** | [Apple Silicon](https://github.com/BananaAficionado/pebble-claude-sessions/releases/latest/download/Claude-Sessions-Mac-Apple-Silicon.dmg) |
+| **2. Watch app** | **[Put it on the watch](docs/setup.md#2-the-watch)** | [claude-sessions.pbw](https://github.com/BananaAficionado/pebble-claude-sessions/releases/latest/download/claude-sessions.pbw), also inside the Mac app |
+| **3. Pairing** | **[Pair the phone](docs/setup.md#3-the-phone)** | |
+
+Then, if you like:
+
+- **[Choose who writes the summaries](docs/summaries.md)**: Haiku, a model of your own, or nobody
+- **[Open it when Claude needs you](docs/setup.md#open-it-when-claude-needs-you)**, with an iPhone shortcut
+
+> [!TIP]
+> The Mac has to be awake for the watch to reach it. The Mac app can keep it from sleeping by itself, but not with the lid closed.
+
+> [!IMPORTANT]
+> **The pairing code is a password.** Whoever has it can answer your sessions, and so can anyone holding your paired phone or watch.
+
+## What it does
+
+- **Shows every session** running on the Mac: whether it's working, waiting for you or done, for how long, and at which step.
+- **Follows one closely.** Time, tokens, how full the context is, a checklist of its steps, what it's doing right now, a short
+  summary, and Claude's full message.
+- **Answers permission requests.** Read exactly what Claude wants to do, then Deny or Allow once. The request on the Mac stays open
+  too, and the first answer counts.
+- **Replies.** Pick one of the answers Claude offers, or dictate your own. Claude's multiple-choice questions work too.
+- **Starts new sessions** from your voice, with the model, effort and folder you choose. It begins at what you use most.
+- **Shows your usage.** Plan limits, and tokens over the last 5 hours and 7 days.
+- **Works by touch or buttons**, in light or dark.
+
+<table><tr>
+<td width="50%"><img src="docs/window.png" alt="The Mac app's window: three sessions, one of them asking something, the phone connected, and who writes the summaries"></td>
+<td width="50%"><img src="docs/setup.png" alt="The same window during set-up, with six steps and three of them ticked"></td>
+</tr><tr><td align="center"><sub>The Mac app, from the menu bar</sub></td><td align="center"><sub>It goes through the set-up with you</sub></td></tr></table>
 
 ## How it works
 
-    Claude Code ──hooks──> bridge on the Mac <──Tailscale, encrypted──> Pebble app on the phone <──> watch
+```
+Claude Code  ⇄  Claude Sessions on the Mac  ⇄  Pebble app on the iPhone  ⇄  watch
+                     └─ Haiku, or a model you choose, for the summaries
+```
 
-The bridge reads the session files Claude Code keeps on the Mac. Two hooks carry answers back: `PermissionRequest` for permission and
-questions, and `Stop`, which lets a reply wake a finished session. The prompt on the computer stays open too, and the first answer wins.
+The Mac app reads the session files Claude Code keeps on the Mac. Two of Claude Code's
+[hooks](https://code.claude.com/docs/en/hooks) carry your answers back. The phone reaches the Mac through Tailscale, so nothing needs a
+port opened on your router.
 
-## Set up
+## Status
 
-Needs a Mac with Claude Code 2.1.355 or a later version, and Tailscale on the Mac and the phone.
+An early version.
 
-1. Open the disk image, and drag **Claude Sessions** to Applications. Open it from there. It lives in the menu bar.
-2. The window goes through the rest: connecting Claude Code, putting the app on the watch, pairing the phone, and signing in for summaries.
+| | State |
+|---|---|
+| Round 2, with an iPhone | Working |
+| Time 2 and Time | Tried in the emulator, not yet on real watches |
+| Android | Not tried |
+| Mac app | New. Built and tested automatically, for Apple Silicon only |
+| Windows, Linux, Intel Macs | Not made yet |
+| Summaries by Haiku, on a Claude plan | Working |
+| Summaries by other models | New. Tested with stand-ins, not yet with real accounts |
 
-Nothing on the Mac changes until you press Connect. That adds two hooks to `~/.claude/settings.json`, keeping the earlier file beside it.
-**Turn Off** takes them out again; do that before deleting the app. If the app is deleted first, the hooks do nothing.
+What it can't do:
 
-Until the app is notarised by Apple, macOS stops it the first time on any Mac but the one that built it. If you trust where you got it,
-choose Open Anyway in System Settings, Privacy & Security.
+- **Cloud sessions** that don't run on the Mac aren't shown.
+- **The Claude iPhone app** can't be reached from a Pebble app, so this talks to Claude Code instead.
+- **Some requests** still need an answer at the Mac, when Claude Code's own safety checks insist. The watch says so.
+- **Plan limits** are only as fresh as the watch says: they're what the Claude app last noted. Token counts are for this Mac.
+- **An idle background session** may be stopped after about an hour, and then can't be woken from the watch.
 
-Sessions that were already open may need one message, or a restart, before they can be answered from the watch.
+## Who can read what
 
-### From a terminal instead
+| | |
+|---|---|
+| **Between watch and Mac** | Encrypted, with a key made on your Mac and shared only by the pairing code. Tailscale encrypts it again |
+| **On the home network or the internet** | Nothing listens there. The Mac app answers only through Tailscale and on the Mac itself |
+| **Summaries** | A session's latest messages go to whoever writes its summary. What looks like a key or password is taken out first, but that's a guess, not a guarantee. With a model at home, or none, nothing extra leaves |
+| **Dictation** | Turned into text by Pebble's own service, as in every Pebble app |
+| **Allow** | Covers the one request shown, and never adds a rule. The menu opens on Deny |
 
-    uv venv bridge/.venv
-    uv pip install --python bridge/.venv/bin/python -r bridge/requirements.txt
-    cd bridge
-    .venv/bin/python -m claude_sessions hooks       # shows what would be added, and changes nothing
-    .venv/bin/python -m claude_sessions install     # adds the hooks, and starts the bridge at login
-    .venv/bin/python -m claude_sessions sign-in     # for summaries on your plan, and for new sessions
-    .venv/bin/python -m claude_sessions pair        # copies the pairing code
+[More about privacy and security](docs/security.md)
 
-With the phone's developer connection on, `pebble build && pebble install --phone PHONE-ADDRESS` puts the app on the watch. `uninstall` undoes
-`install`. The Mac app takes over from this when you press Connect, and the phone stays paired.
+## Develop
 
-## Building the Mac app
+- `src/c`: the watch app. `src/pkjs` and `config.html`: its phone side and settings
+- `bridge`: the part that talks to Claude Code, in Python
+- `desktop`: the Mac app around it, in Rust with [Tauri](https://tauri.app)
+- `store`: the [store listing](store/README.md), icons, banners and pictures
 
-Needs Rust and Node.js. Build the watch app first, as the Mac app carries it, from a folder named
-`claude-sessions`, which is where the file gets its name.
+[Building, testing, and running it from a terminal](docs/develop.md)
 
-    pebble build
-    uv pip install --python bridge/.venv/bin/python pyinstaller==6.22.3
-    bridge/.venv/bin/python desktop/freeze.py       # the bridge, as a program that needs no Python
-    cd desktop && npx -y @tauri-apps/cli@2.11.5 build --ci --bundles app,dmg
+**To release:** set the same version in `package.json`, `desktop/tauri.conf.json` and `desktop/Cargo.toml`, then push a tag such as `v0.1.0`.
 
-The app is a small Tauri program. It runs the bridge as its child and talks to it over a private pipe, not a port, and the bridge stops when
-the app does. The window never receives the pairing code; Copy puts it straight on the clipboard.
+## Licence
 
-## Summaries
+[MIT](LICENSE), for this project's own code and pictures.
 
-Choose who writes them in the Mac app's window, or from a terminal:
-
-    python -m claude_sessions summaries plan                 # Haiku, on your Claude plan (default)
-    python -m claude_sessions summaries api                  # Haiku, through the Claude API
-    python -m claude_sessions summaries ollama URL MODEL     # a model of your own
-    python -m claude_sessions summaries other URL MODEL      # another provider, with an OpenAI-style address
-    python -m claude_sessions summaries off                  # Claude's own recap, or how its message starts
-
-The API needs a sign-in or a key:
-
-    ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-
-The latest messages of a session go to whoever writes its summary. Text that looks like a key or password is taken out first, but that's a
-guess, not a guarantee. With `ollama` at home, nothing leaves your network. Until a summary arrives, or if one can't be made, the watch shows
-Claude's own recap or how its message starts.
-
-## New sessions
-
-They run on the Mac, as Claude Code background sessions, and only in folders Claude Code already trusts. The model and effort begin at what
-you use most; the app's settings can change that to the last choice, the computer's default, or a fixed one. They ask before doing things
-unless you choose otherwise in those settings.
-
-Open one on the Mac with `claude agents`.
-
-## Limits
-
-- Only sessions on this Mac. Cloud sessions that don't run on it aren't shown.
-- The Mac has to be awake. The Mac app can keep it from sleeping by itself, but not with the lid closed.
-- The Claude iPhone app can't be reached from a Pebble app, and its choice of model can't be read.
-- Claude Code's own safety checks, such as for odd file names, can insist on an answer at the computer. The watch says so.
-- Plan limits are as old as the watch says: they're what the Claude app last noted. Token counts are for this Mac, counted live.
-- Claude Code's grey suggested prompt isn't stored anywhere, so the suggestions are the answers Claude itself offers with a question.
-- An idle background session may be stopped after about an hour, and then can't be woken from the watch.
-
-## Security
-
-- The bridge listens on Tailscale and on the Mac itself only, never on the home network or the internet.
-- Everything is also encrypted with a key made on first use. **The pairing code contains it, so treat it as a password.** To replace it,
-  choose New Code in the Mac app, or run `pair --new`, and pair the phone again.
-- Old messages can't be sent again, and each answer counts once.
-- Allow covers the one request shown and never adds a rule. The menu opens on Deny. If a request is too long for the watch, it says how much is missing.
-- Anyone holding the paired phone or watch can answer your sessions.
-- API keys are kept in the Mac's Keychain.
-
-## Tests
-
-    bridge/.venv/bin/python -m unittest discover -s tests -p 'test_bridge.py'
-    bridge/.venv/bin/python -m unittest discover -s tests -p 'test_app.py'       # what the Mac app asks of the bridge
-    python3 desktop/try_it.py "desktop/target/release/bundle/macos/Claude Sessions.app/Contents/MacOS/claude-sessions"
-    node tests/phone.js
-    bridge/.venv/bin/python tests/test_claude.py /path/to/claude    # real Claude Code with a stand-in model, free
-
-## Pictures
-
-`bridge/.venv/bin/python store/draw.py` draws the animated icon and the banner. It puts the icon and `store/emery_demo.gif`, filmed in the emulator, into
-`package.json`, where the Pebble app finds them for a sideloaded app. It needs Pillow. The Pebble app shows a banner only for store apps.
+This is an independent, unofficial project. It isn't made, endorsed or supported by Anthropic, Pebble or Apple. Claude, Claude Code, their
+names and logos, the Claude mascot in the store banners, and any other Anthropic property belong to Anthropic. They're used here only to say
+what this app works with.

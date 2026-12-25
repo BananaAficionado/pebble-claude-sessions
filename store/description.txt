@@ -1,0 +1,32 @@
+SETUP NEEDED: this app does nothing on its own. It needs the free Claude Sessions app on a Mac that runs Claude Code, and about 15 minutes to set up.
+
+Check on Claude Code from your Pebble, and answer it. See what each session is doing, allow or deny what it asks, and reply without going back to your desk.
+
+WHAT IT DOES
+- Shows every Claude Code session on your Mac: working, waiting for you, or done.
+- Follows one closely: time, tokens, context, steps, a short summary and the full message.
+- Permission requests: read exactly what Claude wants to do, then Deny or Allow once.
+- Replies: pick one of the answers Claude offers, or dictate your own.
+- New sessions by voice, with the model, effort and folder you choose.
+- Usage: your plan's limits, and tokens.
+
+WHAT YOU NEED
+- A Mac with Apple Silicon that runs Claude Code 2.1.355 or later, and is awake when you use the watch.
+- An iPhone with the Pebble app.
+- Tailscale (free) on both, so your phone can reach the Mac.
+
+HOW TO SET IT UP
+1. Go to github.com/BananaAficionado/pebble-claude-sessions and follow the guide.
+2. Open Claude Sessions on the Mac and press Connect.
+3. Press Copy Pairing Code. Paste it in this app's settings, in the Pebble app.
+
+PRIVATE
+Everything between phone and Mac is encrypted. There are no accounts or analytics. Short summaries are written by Claude Haiku on your own plan, by a model of your own, or not at all. Treat the pairing code as a password: whoever has it, or your paired watch, can answer your sessions.
+
+GOOD TO KNOW
+This is an early version. It shows sessions that run on your Mac, not cloud sessions. It hasn't been tried with Android.
+
+Open source, MIT licence.
+
+DISCLAIMER
+This is an independent, unofficial project. It isn't made, endorsed or supported by Anthropic, Pebble or Apple. Claude, Claude Code, their names and logos, the Claude mascot shown in the banner, and any other Anthropic property belong to Anthropic. They're used here only to say what this app works with. All other trademarks belong to their owners.

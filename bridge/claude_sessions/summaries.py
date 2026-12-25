@@ -12,6 +12,7 @@ import ipaddress
 import json
 import os
 import re
+import ssl
 import subprocess
 import threading
 import time
@@ -166,11 +167,19 @@ def check_url(url):
     return url
 
 
+def reach(request, timeout):
+    """Opens an address, and never follows it elsewhere, as the key would go along."""
+    trust = ssl.create_default_context()
+    if not trust.cert_store_stats()["x509_ca"] and os.path.exists("/etc/ssl/cert.pem"):
+        trust.load_verify_locations("/etc/ssl/cert.pem")  # macOS's own list, as the Python inside the app has none.
+    return urllib.request.build_opener(Stay, urllib.request.HTTPSHandler(context=trust)).open(request, timeout=timeout)
+
+
 def post(url, body, key=""):
     request = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json", "User-Agent": "claude-sessions",
                                                                       **({"Authorization": "Bearer " + key} if key else {})})
     try:
-        with urllib.request.build_opener(Stay).open(request, timeout=TIMEOUT) as r:
+        with reach(request, TIMEOUT) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
         e.close()

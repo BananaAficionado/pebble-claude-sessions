@@ -20,7 +20,7 @@
   </section>
 
   <section id="setup" hidden>
-    <h2>Set up</h2>
+    <h2 id="setup-name">Set up</h2>
     <ol class="card steps" id="steps"></ol>
   </section>
 
@@ -28,11 +28,13 @@
     <h2>Phone</h2>
     <div class="card rows">
       <div class="row"><span class="dot" id="near"></span><div class="grow"><b id="nearly"></b><small id="seen"></small></div><button id="copy">Copy Pairing Code</button></div>
+      <div class="row"><div class="grow"><b>Watch app</b><small>AirDrop it to your phone, and open it with the Pebble app. Do this again after an update.</small></div><button id="file">Show the File</button></div>
       <div class="row"><div class="grow"><b>New pairing code</b><small>If someone else may have seen the old one. Your phone has to be paired again.</small></div><button id="renew" data-sure="Replace It">New Code</button></div>
     </div>
   </section>
 
   <section id="settings" hidden>
+    <div id="writers">
     <h2>Summaries</h2>
     <form class="card rows" id="summaries">
       <label class="row"><span class="grow"><b>Written by</b><small id="about"></small></span>
@@ -48,16 +50,18 @@
       <label class="row" id="key-row"><b>API key</b><input id="key" type="password" autocomplete="off" placeholder="Kept in your Keychain"></label>
       <div class="row" id="try-row"><small class="grow" id="tried" role="status"></small><button class="main" id="try">Save and Try</button></div>
     </form>
+    </div>
 
     <h2>This Mac</h2>
     <div class="card rows">
       <label class="row"><span class="grow"><b>Open at login</b></span><input type="checkbox" class="switch" id="login"></label>
       <label class="row"><span class="grow"><b>Keep this Mac awake</b><small>Your watch can't reach it while it sleeps. The screen can still turn off.</small></span><input type="checkbox" class="switch" id="awake"></label>
-      <div class="row"><div class="grow"><b>Turn off</b><small>Takes the two hooks out of Claude Code's settings. Your phone stays paired.</small></div><button id="off" data-sure="Turn It Off">Turn Off</button></div>
+      <div class="row"><div class="grow"><b>Turn off</b><small>Takes the two hooks out of Claude Code's settings. Your phone stays paired. Do this before you delete the app.</small></div><button id="off" data-sure="Turn It Off">Turn Off</button></div>
+      <div class="row"><div class="grow"><b id="version"></b><small id="newer" role="status">It only looks for a new version when you ask.</small></div><button id="updates">Check for Updates</button></div>
     </div>
   </section>
 </main>
-<footer><span id="version"></span> An independent project, not made by Anthropic.</footer>
+<footer><a href="#" id="guide">Set-up guide and help</a><br>An independent project, not made by Anthropic.</footer>
 <script src="app.js"></script>
 </body>
 </html>

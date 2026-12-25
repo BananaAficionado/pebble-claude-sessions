@@ -1,5 +1,8 @@
 name: Tests
-on: [push, pull_request]
+on:
+  push: {branches: ["**"]}
+  pull_request:
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -46,13 +49,15 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_app.py'
         env:
           CLAUDE_SESSIONS_PROGRAM: ${{ github.workspace }}/desktop/bridge/claude-sessions-bridge
+      - name: Take over from the terminal version
+        run: python desktop/take_over.py desktop/bridge/claude-sessions-bridge
       - run: mkdir pictures && mv /tmp/before.png pictures/ && screencapture -x pictures/after-tests.png
       - run: npx -y @tauri-apps/cli@2.11.5 build --ci --bundles app,dmg -- --locked
         working-directory: desktop
       - name: Install it and try it, as a person would
         run: |
-          mkdir out && mv desktop/target/release/bundle/dmg/*.dmg out/Claude-Sessions-Mac.dmg
-          hdiutil attach -quiet -mountpoint /tmp/dmg out/Claude-Sessions-Mac.dmg
+          mkdir out && mv desktop/target/release/bundle/dmg/*.dmg out/Claude-Sessions-Mac-Apple-Silicon.dmg
+          hdiutil attach -quiet -mountpoint /tmp/dmg out/Claude-Sessions-Mac-Apple-Silicon.dmg
           cp -R "/tmp/dmg/Claude Sessions.app" /Applications/
           hdiutil detach -quiet /tmp/dmg
           codesign --verify --deep --strict "/Applications/Claude Sessions.app"

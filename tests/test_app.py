@@ -5,12 +5,14 @@
 To test the program inside the app instead, name it: CLAUDE_SESSIONS_PROGRAM="…/claude-sessions-bridge"
 """
 
+import http.server
 import json
 import os
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.error
@@ -21,6 +23,16 @@ from phone import Phone  # noqa: E402
 
 PROGRAM = os.environ.get("CLAUDE_SESSIONS_PROGRAM")
 MINE = {"model": "opus", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "say done"}]}]}}
+
+
+class Release(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b'{"tag_name": "v0.10.0"}')
+
+    def log_message(self, *_):
+        pass
 
 
 class App(unittest.TestCase):
@@ -147,6 +159,29 @@ class App(unittest.TestCase):
         self.assertIn("reached", self.ask("summaries", by="ollama", url="http://127.0.0.1:9", model="m")["error"])
         self.assertEqual(json.loads(self.read("home/config.json"))["summaries"], {"by": "off"})
         self.assertIn("ok", self.ask("summaries", by="off"))
+
+    def test_the_copy_of_the_settings_is_from_before(self):
+        self.ask("on")
+        self.ask("on")
+        self.assertEqual(json.loads(self.read("claude/settings.json.before-claude-sessions")), MINE)
+
+    def test_it_says_when_there_is_something_newer(self):
+        with http.server.HTTPServer(("127.0.0.1", 0), Release) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.stop()
+            self.env["CLAUDE_SESSIONS_RELEASES"] = f"http://127.0.0.1:{server.server_port}/"
+            self.start()
+            self.assertEqual([self.ask("updates", version=v)["ok"]["newer"] for v in ("0.1.0", "0.9.9", "0.10.0", "1.0.0")], ["0.10.0", "0.10.0", "", ""])
+            server.shutdown()
+        self.assertIn("Couldn't check", self.ask("updates", version="0.1.0")["error"])
+
+    def test_https_works(self):
+        """The Python inside the app doesn't come with a list of who to trust. This one needs the internet."""
+        self.stop()
+        self.env["CLAUDE_SESSIONS_RELEASES"] = "https://api.github.com/repos/cli/cli/releases/latest"
+        self.start()
+        said = self.ask("updates", version="0.1.0")
+        self.assertRegex(said.get("ok", {}).get("newer", str(said)), r"^\d+\.\d+\.\d+$")
 
     def test_the_hook_does_its_job_and_keeps_quiet_without_the_app(self):
         self.ask("on")

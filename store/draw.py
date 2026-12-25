@@ -1,4 +1,4 @@
-"""Draws the animated icon and the banner, and puts the icon and the demo into package.json for the Pebble app's own list.
+"""Draws the animated icon and the banners, and puts the icon and the demo into package.json for the Pebble app's own list.
 It needs Pillow and a Mac's Helvetica Neue. The screens are from the emulator, with made-up sessions."""
 
 import base64
@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = Path(__file__).parent
 CLAY, DEEP, CREAM, DARK = (181, 101, 80), (132, 62, 46), (250, 240, 232), (32, 26, 24)
+CLAWD = (215, 119, 87)
 BIG = 4  # Everything is drawn this much larger, then shrunk, for smooth edges.
 
 
@@ -22,22 +23,6 @@ def shade(w, h):
     i = Image.new("RGB", (w, h))
     i.putdata([tuple(round(a + (b - a) * (x / w + y / h) / 2) for a, b in zip(CLAY, DEEP)) for y in range(h) for x in range(w)])
     return i
-
-
-def symbol(size, ink, paper):
-    """The bubble with a prompt in it, as on the watch."""
-    n = size * BIG
-    i = Image.new("RGBA", (n, n))
-    d = ImageDraw.Draw(i)
-    p = lambda *at: [(x * n, y * n) for x, y in at]
-    d.rounded_rectangle([0.02 * n, 0.08 * n, 0.98 * n, 0.76 * n], 0.15 * n, fill=ink)
-    d.polygon(p((0.18, 0.7), (0.18, 0.97), (0.46, 0.7)), fill=ink)
-    w, prompt = round(0.085 * n), p((0.23, 0.27), (0.40, 0.42), (0.23, 0.57))
-    d.line(prompt, fill=paper, width=w, joint="curve")
-    d.line(p((0.50, 0.57), (0.76, 0.57)), fill=paper, width=w)
-    for x, y in prompt + p((0.50, 0.57), (0.76, 0.57)):
-        d.ellipse([x - w / 2, y - w / 2, x + w / 2, y + w / 2], fill=paper)
-    return i.resize((size, size), Image.LANCZOS)
 
 
 def smooth(t):
@@ -169,30 +154,60 @@ def icon(size):
     return gif([(icon_frame(size, ms), FRAME) for ms in range(0, LOOP, FRAME)], clear=0)
 
 
-def watch(name, size, rim):
-    """A round screen in its rim."""
-    n = size + 2 * rim
-    i = Image.new("RGBA", (n * BIG,) * 2)
-    ImageDraw.Draw(i).ellipse([0, 0, n * BIG - 1, n * BIG - 1], fill=DARK)
-    i = i.resize((n, n), Image.LANCZOS)
-    mask = Image.new("L", (size * BIG,) * 2)
-    ImageDraw.Draw(mask).ellipse([4, 4, size * BIG - 5, size * BIG - 5], fill=255)
+def mascot(unit):
+    """Clawd, Claude Code's mascot, as Claude Code draws it in a terminal. It belongs to Anthropic."""
+    rows = [" ▐▛███▜▌ ", "▝▜█████▛▘", "  ▘▘ ▝▝  "]
+    parts = {" ": "", "█": "abcd", "▐": "bd", "▌": "ac", "▛": "abc", "▜": "abd", "▝": "b", "▘": "a"}
+    i = Image.new("RGBA", (len(rows[0]) * 2 * unit, len(rows) * 4 * unit))
+    d = ImageDraw.Draw(i)
+    for y, row in enumerate(rows):
+        for x, c in enumerate(row):
+            for q in parts[c]:  # Each letter is a quarter, twice as tall as it's wide.
+                k = "abcd".index(q)
+                left, top = (x * 2 + k % 2) * unit, (y * 4 + k // 2 * 2) * unit
+                d.rectangle([left, top, left + unit - 1, top + 2 * unit - 1], fill=CLAWD)
+    return i.crop(i.getbbox())
+
+
+def readme_icon(size):
+    """The icon standing still, with smooth corners."""
+    n = size * BIG
+    i = icon_frame(n, 0).convert("RGB")
+    mask = Image.new("L", (n, n))
+    ImageDraw.Draw(mask).rounded_rectangle([8, 8, n - 9, n - 9], n * 0.22, fill=255)
+    i.putalpha(mask)
+    return i.resize((size, size), Image.LANCZOS)
+
+
+def watch(name, height, rim):
+    """A screen in its rim: round for the Round 2, with rounded corners for the others."""
     screen = Image.open(HERE / name).convert("RGB")
-    if size != screen.width:
-        screen = screen.resize((size, size), Image.LANCZOS)
-    i.paste(screen, (rim, rim), mask.resize((size, size), Image.LANCZOS))
+    w, h = round(screen.width * height / screen.height), height
+    whole, corner = screen.width == screen.height, 8
+    n, m = (w + 2 * rim, h + 2 * rim), (w * BIG, h * BIG)
+    i = Image.new("RGBA", (n[0] * BIG, n[1] * BIG))
+    ImageDraw.Draw(i).rounded_rectangle([0, 0, n[0] * BIG - 1, n[1] * BIG - 1], n[0] * BIG / 2 if whole else 26 * BIG, fill=DARK)
+    i = i.resize(n, Image.LANCZOS)
+    mask = Image.new("L", m)
+    ImageDraw.Draw(mask).rounded_rectangle([4, 4, m[0] - 5, m[1] - 5], m[0] / 2 if whole else corner * BIG, fill=255)
+    i.paste(screen.resize((w, h), Image.LANCZOS), (rim, rim), mask.resize((w, h), Image.LANCZOS))
     return i
 
 
-def banner():
+def banner(name):
+    """One for each watch, with its own screens."""
+    whole = name == "gabbro"
     i = shade(720, 320).convert("RGBA")
-    i.alpha_composite(watch("screen_reply.png", 212, 10), (350, 14))
-    i.alpha_composite(watch("screen_session.png", 212, 10), (472, 74))
-    i.alpha_composite(symbol(50, CREAM, DEEP), (38, 48))
+    back, front = (watch(f"{name}_{n}.png", 212 if whole else 206, 10 if whole else 14) for n in ("3_reply", "1_session"))
+    i.alpha_composite(back, (350, 14) if whole else (346, 18))
+    i.alpha_composite(front, (472, 74) if whole else (690 - front.width, 68))
     d = ImageDraw.Draw(i)
-    d.text((38, 112), "Claude", font=font(46, True), fill="white")
-    d.text((38, 158), "Sessions", font=font(46, True), fill="white")
-    d.multiline_text((40, 224), "Check on Claude Code,\nand answer it, from\nyour Pebble.", font=font(20), fill=CREAM, spacing=4)
+    clawd = mascot(6)
+    d.rounded_rectangle([36, 30, 36 + clawd.width + 28, 30 + clawd.height + 22], 14, fill=CREAM)
+    i.alpha_composite(clawd, (50, 41))
+    d.text((36, 128), "Claude", font=font(44, True), fill="white")
+    d.text((36, 172), "Sessions", font=font(44, True), fill="white")
+    d.multiline_text((38, 233), "Check on Claude Code,\nand answer it, from\nyour Pebble.", font=font(19), fill=CREAM, spacing=4)
     return i.convert("RGB")
 
 
@@ -202,7 +217,9 @@ def link(data):
 
 (HERE / "icon_large.gif").write_bytes(icon(144))
 (HERE / "icon_small.gif").write_bytes(icon(80))
-banner().save(HERE / "banner.png", optimize=True)
+readme_icon(256).save(HERE.parent / "docs" / "icon.png", optimize=True)
+for name in ("gabbro", "emery", "basalt"):
+    banner(name).save(HERE / f"{name}_banner.png", optimize=True)
 
 package = HERE.parent / "package.json"
 pictures = {"list": link((HERE / "icon_large.gif").read_bytes()), "screenshot": link((HERE / "emery_demo.gif").read_bytes())}

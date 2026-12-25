@@ -153,9 +153,9 @@ def change_settings(add):
             return
         os.makedirs(os.path.dirname(path), exist_ok=True)
         settings = {}
-    else:
-        shutil.copy2(path, path + ".before-claude-sessions")
     kept = settings.get("hooks") or {}
+    if os.path.exists(path) and not any(ours(g) for groups in kept.values() for g in groups):
+        shutil.copy2(path, path + ".before-claude-sessions")  # As it was without this, so never replaced by one with it.
     for event in hooks():
         left = [g for g in kept.get(event, []) if not ours(g)] + (hooks()[event] if add else [])
         if left:

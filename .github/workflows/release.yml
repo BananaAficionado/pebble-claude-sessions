@@ -1,0 +1,28 @@
+# A tag such as v0.1.0 makes a release: the watch app and the Mac app, once every test has passed.
+name: Release
+on:
+  push: {tags: ["v*"]}
+permissions:
+  contents: write
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {path: out, merge-multiple: true, pattern: "claude-sessions*"}
+      - env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          version=$(jq -r .version package.json)
+          test "$GITHUB_REF_NAME" = "v$version"
+          test "$version" = "$(jq -r .version desktop/tauri.conf.json)"
+          grep -qx "version = \"$version\"" desktop/Cargo.toml
+          (cd out && sha256sum * > SHA256SUMS.txt)
+          ls -l out
+          notes=.github/release.md
+          if [ -f "docs/news/$version.md" ]; then cat "docs/news/$version.md" .github/release.md > notes.md; notes=notes.md; fi
+          gh release create "$GITHUB_REF_NAME" out/* --title "Claude Sessions $version" --notes-file "$notes"

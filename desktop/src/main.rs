@@ -15,6 +15,8 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuil
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_opener::OpenerExt;
 
+const PAGE: &str = "https://github.com/BananaAficionado/pebble-claude-sessions";
+
 struct Shell {
     bridge: Bridge,
     awake: Sender<bool>,
@@ -140,11 +142,15 @@ fn now(app: AppHandle) -> Value {
 
 #[tauri::command(async)]
 fn ask(app: AppHandle, what: String, fields: Value) -> Result<Value, String> {
-    if !["on", "off", "pair", "new_code", "sign_in", "summaries"].contains(&what.as_str()) {
+    if !["on", "off", "pair", "new_code", "sign_in", "summaries", "updates"].contains(&what.as_str()) {
         return Err("That isn't something it can do.".into());
     }
     if what == "on" && misplaced() {
         return Err("Move Claude Sessions to your Applications folder first, and open it from there.".into());
+    }
+    let mut fields = fields;
+    if what == "updates" {
+        fields = json!({"version": app.package_info().version.to_string()});
     }
     let answer = shell(&app).bridge.ask(&what, fields)?;
     if what == "on" && prefs()["login"].is_null() {
@@ -169,7 +175,8 @@ fn visit(app: AppHandle, what: String) -> Result<(), String> {
         "claude" => opener.open_url("https://claude.com/product/claude-code", None::<&str>),
         "tailscale" => opener.open_url("https://tailscale.com/download", None::<&str>),
         "tailscale_app" => opener.open_path("/Applications/Tailscale.app", None::<&str>),
-        "folder" => opener.open_path(folder().to_string_lossy(), None::<&str>),
+        "guide" => opener.open_url(format!("{PAGE}/blob/main/docs/setup.md"), None::<&str>),
+        "release" => opener.open_url(format!("{PAGE}/releases/latest"), None::<&str>),
         "watch" => match app.path().resource_dir() {
             Ok(inside) => opener.reveal_item_in_dir(inside.join("watch/Claude Sessions.pbw")),
             Err(e) => return Err(e.to_string()),

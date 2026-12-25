@@ -63,5 +63,8 @@ label.row > b { width: 74px; }
 .note { margin: 16px 0 0; padding: 10px 14px; border-radius: 10px; background: var(--soft); }
 .bad { color: var(--red); }
 .steps .bad, #tried.bad { color: var(--red); }
+main { display: flex; flex-direction: column; }
+#setup.extra { order: 1; } #setup.extra ~ #settings { order: 2; }
+footer a { color: var(--clay); text-underline-offset: 2px; }
 footer { margin: 22px 2px 0; font-size: 12px; color: var(--dim); }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

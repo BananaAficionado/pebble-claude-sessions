@@ -7,11 +7,14 @@ Nobody else can, as it isn't a port. When the app goes away the input ends, and 
 
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 
 from . import setup
 from . import summaries as summing
@@ -21,6 +24,7 @@ from .setup import Trouble
 
 HERE_NOW = 40        # The phone asks again at least this often while the watch app is open.
 FORGET = (4, 300)    # Seconds to believe that Claude Code is signed out, and that it's signed in.
+RELEASES = "https://api.github.com/repos/BananaAficionado/pebble-claude-sessions/releases/latest"
 TAILSCALE = "/Applications/Tailscale.app"
 SAMPLE = ("Fix the login page", "The login page works again. The cookie had expired. I ran 12 tests and all passed, but I haven't tried it on a phone. Shall I commit it?")
 
@@ -148,7 +152,18 @@ class App:
         setup.save(summaries=chosen)
         return {"sample": made and made["line"]}
 
-    DOES = {"state": state, "on": turn_on, "off": turn_off, "pair": pair, "new_code": new_code, "sign_in": signin, "summaries": summaries}
+    def updates(self, r):
+        """Looks for a newer version, only when asked to."""
+        try:
+            address = os.environ.get("CLAUDE_SESSIONS_RELEASES", RELEASES) if os.environ.get("CLAUDE_SESSIONS_HOME") else RELEASES
+            with summing.reach(urllib.request.Request(address, headers={"User-Agent": "claude-sessions"}), timeout=15) as answer:
+                newest = str(json.load(answer)["tag_name"]).lstrip("v")
+            number = lambda text: [int(n) for n in re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", text).groups()]
+            return {"newer": newest if number(newest) > number(str(r.get("version"))) else ""}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            raise Trouble("Couldn't check. Try again later.") from None
+
+    DOES = {"state": state, "updates": updates, "on": turn_on, "off": turn_off, "pair": pair, "new_code": new_code, "sign_in": signin, "summaries": summaries}
 
 
 def main():

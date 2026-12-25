@@ -2,7 +2,7 @@
 const { core, event } = window.__TAURI__;
 const $ = id => document.getElementById(id);
 const NAMES = { needs: 'Needs you', asks: 'Asks you', waiting: 'On this Mac', working: 'Working', done: 'Finished' };
-let now = null, said = {}, busy = '', drawn = '', typing = false;
+let now = null, said = {}, busy = '', drawn = '', typing = false, newer = null;
 
 function el(tag, props, ...inside) {
   const e = Object.assign(document.createElement(tag), props);
@@ -25,7 +25,7 @@ async function ask(what, fields = {}, place = what) {
   }
 }
 
-function visit(what) { core.invoke('visit', { what }).catch(e => { said.visit = String(e); draw(); }); }
+function visit(what) { delete said.visit; core.invoke('visit', { what }).catch(e => { said.visit = String(e); draw(); }); }
 
 function button(text, press, main, place) {
   return el('button', { textContent: text, className: main ? 'main' : '', disabled: !!place && busy === place, onclick: press });
@@ -43,7 +43,7 @@ function steps(s) {
     { name: 'Claude Code', ok: s.claude.found, text: s.claude.found ? 'It’s on this Mac.' : s.claude.known ? 'Claude Sessions works with Claude Code on this Mac. Install it and open it once.' : 'Looking for it…',
       does: s.claude.found || !s.claude.known ? [] : [button('Get Claude Code', () => visit('claude'), true)] },
     { name: 'Connect it', ok: s.on && s.connected,
-      text: s.on && s.connected ? 'Your watch can answer Claude Code, and this app opens at login.'
+      text: s.on && s.connected ? 'Your watch can answer Claude Code.'
         : 'Adds two hooks to Claude Code’s settings, so your watch can answer it. A copy of your settings is kept, and you can undo this at any time.'
           + (s.terminal ? ' This replaces the version you set up in Terminal, and your phone stays paired.' : ''),
       does: s.on && s.connected ? [] : [button(busy === 'on' ? 'Connecting…' : 'Connect', () => ask('on'), true, 'on')], place: 'on' },
@@ -59,13 +59,13 @@ function steps(s) {
   ];
 }
 
-function drawSteps(all) {
+function drawSteps(all, ready) {
   const next = all.find(x => !x.ok);
-  $('steps').replaceChildren(...all.map((x, i) => {
+  $('steps').replaceChildren(...all.filter(x => !ready || !x.ok).map((x, i) => {
     const later = !x.ok && x !== next && (x.needs === false);
     const open = !x.ok && !later;
     return el('li', { className: x.ok ? 'ok' : x === next ? 'now' : later ? 'later' : '' },
-      el('span', { className: 'mark', textContent: x.ok ? '✓' : i + 1 }),
+      el('span', { className: 'mark', textContent: x.ok ? '✓' : ready ? '+' : i + 1 }),
       el('div', {},
         el('b', { textContent: x.name }),
         x.text ? el('p', { textContent: x.text }) : null,
@@ -104,7 +104,7 @@ function draw() {
   const s = now.state, wrong = now.error || said.visit || (now.misplaced ? 'Drag Claude Sessions to your Applications folder, and open it from there.' : '');
   $('trouble').textContent = wrong;
   $('trouble').hidden = !wrong;
-  $('version').textContent = 'Version ' + now.version + '.';
+  $('version').textContent = 'Version ' + now.version;
   if (!s) return;
   const all = steps(s), left = all.filter(x => !x.ok && !x.extra), ready = !left.length;
   const count = (...names) => s.sessions.filter(x => names.includes(x.state)).length;
@@ -113,9 +113,11 @@ function draw() {
   $('under').textContent = !ready ? (left.length === 1 ? 'One step left.' : left.length + ' steps to go.') : you && working ? working + ' working' : you || working ? 'Open Claude Sessions on your watch to answer.' : 'Claude Code isn’t doing anything right now.';
 
   // Only what changed is made again, so nothing under the pointer or the keyboard is replaced.
-  const mark = JSON.stringify([all.map(x => [x.ok, x.text, x.needs, said[x.place]]), busy, copyText(), s.claude.waiting, s.tailscale]);
-  if (mark !== drawn) { drawSteps(all); drawn = mark; }
+  const mark = JSON.stringify([ready, all.map(x => [x.ok, x.text, x.needs, said[x.place]]), busy, copyText(), s.claude.waiting, s.tailscale]);
+  if (mark !== drawn) { drawSteps(all, ready); drawn = mark; }
   $('setup').hidden = !all.some(x => !x.ok);
+  $('setup-name').textContent = ready ? 'One more, if you like' : 'Set up';
+  $('setup').className = ready ? 'extra' : '';
   $('sessions').hidden = !ready || !s.sessions.length;
   $('list').replaceChildren(...s.sessions.slice(0, 8).map(x => el('li', { className: 'row' }, el('b', { className: 'grow title', textContent: x.title }), el('span', { className: 'chip ' + x.state, textContent: NAMES[x.state] || x.state }))));
 
@@ -125,6 +127,11 @@ function draw() {
   $('seen').textContent = said.pair && ready ? said.pair : s.near ? 'Claude Sessions is open on your watch.' : s.phone != null && s.phone !== 0 ? 'Last seen ' + ago(s.phone) + '. It connects while the watch app is open.' : 'It connects while the watch app is open.';
   $('copy').textContent = copyText();
   $('settings').hidden = !s.on;
+  $('writers').hidden = !ready;
+  $('newer').className = said.updates ? 'bad' : '';
+  $('newer').textContent = said.updates || (newer === null ? 'It only looks for a new version when you ask.' : newer ? 'Version ' + newer + ' is out.' : 'This is the newest version.');
+  $('updates').textContent = busy === 'updates' ? 'Checking…' : newer ? 'Get It' : 'Check for Updates';
+  $('updates').disabled = busy === 'updates';
   $('login').checked = now.prefs.login;
   $('awake').checked = now.prefs.awake;
   drawSummaries(s);
@@ -144,6 +151,13 @@ function sure(id, then) {
 }
 
 $('copy').onclick = copy;
+$('file').onclick = () => visit('watch');
+$('guide').onclick = e => { e.preventDefault(); visit('guide'); };
+$('updates').onclick = async () => {
+  if (newer) return visit('release');
+  const r = await ask('updates');
+  if (r) { newer = r.newer; draw(); }
+};
 sure('renew', async () => { if (await ask('new_code', {}, 'pair')) copied = Date.now(); draw(); });
 sure('off', () => ask('off', {}, 'on'));
 for (const name of ['login', 'awake']) $(name).onchange = e => core.invoke('choose', { what: name, on: e.target.checked });
