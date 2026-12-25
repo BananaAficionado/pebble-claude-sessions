@@ -9,6 +9,7 @@ import http.server
 import json
 import os
 import socket
+import socketserver
 import subprocess
 import sys
 import tempfile
@@ -166,10 +167,11 @@ class App(unittest.TestCase):
         self.assertEqual(json.loads(self.read("claude/settings.json.before-claude-sessions")), MINE)
 
     def test_it_says_when_there_is_something_newer(self):
-        with http.server.HTTPServer(("127.0.0.1", 0), Release) as server:
+        # Not an HTTPServer, which looks up this Mac's name, so macOS asks about finding devices.
+        with socketserver.TCPServer(("127.0.0.1", 0), Release) as server:
             threading.Thread(target=server.serve_forever, daemon=True).start()
             self.stop()
-            self.env["CLAUDE_SESSIONS_RELEASES"] = f"http://127.0.0.1:{server.server_port}/"
+            self.env["CLAUDE_SESSIONS_RELEASES"] = f"http://127.0.0.1:{server.server_address[1]}/"
             self.start()
             self.assertEqual([self.ask("updates", version=v)["ok"]["newer"] for v in ("0.1.0", "0.9.9", "0.10.0", "1.0.0")], ["0.10.0", "0.10.0", "", ""])
             server.shutdown()
