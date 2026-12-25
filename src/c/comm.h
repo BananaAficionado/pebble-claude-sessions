@@ -7,10 +7,10 @@
 //   usage:    sections
 //             A section is its kind (t text, s step, p percent), symbol (icons.h), label, text, and value: a step's 2 done, 1 now
 //             or 0 to do, or a percentage
-//   replies:  1 for Claude's own suggestion, text
+//   replies:  1 for Claude's own suggestion, 0 for one that suits anything or 2 to end it, text
 //   ask:      id, session, "permission" or "question", session's name, title, detail, letters not shown, number, how many,
 //             several may be chosen, from a subagent, options split by \x1d, each a label, \n and what it means
-//   new:      first the model and folder to begin with; then m or e or f, a model, effort or folder, and a model's effort
+//   new:      first the model and folder to begin with, a chat's model, and 1 if there are chats and incognito; then m or e or f, a model, effort or folder, and a model's effort
 //   result:   how it went, for the request with that number
 //   look:     1 for dark
 #define MAX_ROWS 30

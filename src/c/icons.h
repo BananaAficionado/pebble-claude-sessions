@@ -6,7 +6,7 @@
 //   V tick   X cross      ! needs you      ? asks              * working (a turning star)    p waiting
 //   t time   d tokens     g usage          c calendar          = a summary                   b said
 //   m microphone          s permission     > sending           $ a command                   l a list
-//   + new    M model      f folder
+//   + new    M model      f folder     h incognito (a hat and glasses)
 // `r` is half its width and height. `back` is what it's drawn on. `ms` moves those that move.
 void icon_draw(GContext *ctx, char kind, GPoint c, int r, GColor color, GColor back, int ms);
 

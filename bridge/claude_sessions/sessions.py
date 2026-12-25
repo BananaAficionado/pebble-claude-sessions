@@ -86,6 +86,7 @@ class Turn:
         self.began = 0
         self.wrote = {}      # Tokens written: {request: count}
         self.used = {}       # Tools: {ID: [name, input, when it finished]}
+        self.refused = []    # Those that Claude Code's own safety check stopped, whoever allowed them
 
 
 def follow_plan(steps, given):
@@ -161,8 +162,16 @@ class Transcript:
                 for c in content if isinstance(content, list) else []:
                     if isinstance(c, dict) and c.get("tool_use_id") in turn.used:
                         turn.used[c["tool_use_id"]][2] = turn.at
+                for m in e.get("tool_result_meta") or []:
+                    if m.get("id") in turn.used and (m.get("permission_decision") or {}).get("reason_type") == "safetyCheck":
+                        turn.refused.append(turn.used[m["id"]][:2])
         elif kind == "assistant" and not e.get("isSidechain"):
             self._said(e)
+        elif kind == "result":  # Only from an incognito session, at the end of a turn.
+            turn.at = when(e.get("timestamp")) or turn.at
+            turn.wrote = {"all": (e.get("usage") or {}).get("output_tokens") or 0}
+            if e.get("is_error") and not turn.message:
+                turn.message = str(e.get("result") or "Something went wrong.")
 
     def _said(self, e):
         turn, message = self.turn, e.get("message") or {}
@@ -217,6 +226,7 @@ class Sessions:
         self._lock = threading.Lock()
         self._paths = {}
         self._read = {}
+        self.live = {}  # Incognito ones, which have no transcript: {session: Live}
 
     def _path(self, sid):
         path = self._paths.get(sid)
@@ -227,6 +237,9 @@ class Sessions:
 
     def transcript(self, sid):
         with self._lock:
+            live = self.live.get(sid)
+            if live:
+                return live.read()
             path = self._path(sid)
             if not path:
                 return Turn(), "", 0
@@ -277,9 +290,14 @@ class Sessions:
             if isinstance(d, dict) and d.get("sessionId") and alive(d.get("pid")) and os.path.realpath(d.get("cwd") or "/") != own:
                 yield d
 
+    def _status(self, d):
+        """Claude Code is a moment late to say that it's busy. For an incognito session, what was sent to it is known here."""
+        said, live = d.get("status") or "", self.live.get(d["sessionId"])
+        return said if not live or said == "waiting" else "busy" if live.busy else "idle"
+
     def status(self, sid):
         """"busy", "idle", or "waiting" for an answer on the computer. "" if it isn't known."""
-        return next((d.get("status") or "" for d in self._files() if d["sessionId"] == sid), "")
+        return next((self._status(d) for d in self._files() if d["sessionId"] == sid), "")
 
     def since(self, sid):
         """When its status last changed."""
@@ -290,14 +308,23 @@ class Sessions:
         used = list(self.transcript(sid)[0].used.values())
         return any(name == tool and what == given and at > since for name, what, at in used)
 
+    def refused(self, sid, tool, given):
+        """Whether a safety check stopped it though it was allowed. In other sessions that check asks on the computer instead."""
+        end = time.time() + 0.6
+        while sid in self.live and time.time() < end:
+            if [tool, given] in self.transcript(sid)[0].refused:
+                return True
+            time.sleep(0.05)
+        return False
+
     def running(self):
         """The sessions running on this computer now, newest first."""
         out = []
         for d in self._files():
             turn, title, tokens = self.transcript(d["sessionId"])
-            out.append({"id": d["sessionId"], "status": d.get("status") or "", "cwd": d.get("cwd") or "", "turn": turn, "tokens": tokens,
+            out.append({"id": d["sessionId"], "status": self._status(d), "cwd": d.get("cwd") or "", "turn": turn, "tokens": tokens,
                         "title": title or d.get("name") or os.path.basename(d.get("cwd") or "") or "Session",
-                        "remote": bool(d.get("bridgeSessionId")),
+                        "remote": bool(d.get("bridgeSessionId")), "private": d["sessionId"] in self.live, "chat": getattr(self.live.get(d["sessionId"]), "chat", False), "job": str(d.get("jobId") or ""),
                         "began": turn.began or (d.get("statusUpdatedAt") or 0) / 1000,
                         "at": turn.at or (d.get("statusUpdatedAt") or d.get("startedAt") or 0) / 1000})
         # The same session can be left in two files for a moment after a restart.

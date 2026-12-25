@@ -2,6 +2,9 @@
 
 They use Claude Code's own sign-in, settings and permission rules. Only folders you've already trusted in Claude Code are
 offered, and nothing here can trust one or loosen what a session may do.
+
+A chat is Claude without the code: it can search the web, and can't touch files, run commands or read your settings. No app
+may add to the Claude app's own chats, so it's a background session too, with Remote Control to put it on the phone.
 """
 
 import collections
@@ -15,13 +18,20 @@ import threading
 import time
 
 from .hub import Refused
+from .hook import home
 from .programs import clean_environment, claude_program
 from .sessions import claude_home
+from .setup import hooks
 
-MODELS = ["opus", "sonnet", "haiku", "fable"]  # Claude Code's own names for the newest of each.
+MODELS = ["fable", "opus", "sonnet", "haiku"]  # Claude Code's own names for the newest of each.
 EFFORTS = ["low", "medium", "high", "xhigh", "max"]
 DAYS = 30
 FOLDERS = 8
+CHATS = 100  # As many as it remembers were chats.
+CHAT = ("You are Claude, chatting with someone who is using a smartwatch. They usually speak their messages, so expect words that were misheard. "
+        "The screen is tiny: answer in a few short, plain sentences, and go into detail only when asked. Don't use tables, headings or code blocks. "
+        "You can search the web when it helps. You can't see their files, computer or other chats.")
+CHAT_ARGS = ["--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--system-prompt", CHAT, "--tools", "WebSearch", "--allowedTools", "WebSearch"]
 END = 300_000  # Bytes from the end of a transcript to find what it last used.
 
 
@@ -66,7 +76,9 @@ def read_json(path):
 
 
 class Starts:
-    def __init__(self):
+    def __init__(self, incognito=None):
+        self.incognito = incognito
+        self._chats = os.path.join(home(), "chats.json")
         self._lock = threading.Lock()
         self._files = {}  # path: (changed, what it used)
         self._done = collections.OrderedDict()  # A request may be delivered twice, and must start one session.
@@ -102,42 +114,72 @@ class Starts:
             models = collections.Counter(m for m, _, _ in history if m)
             efforts = {name: most(collections.Counter(e for m, e, _ in history if m == name and e)) or "medium" for name in MODELS}
             settings = read_json(os.path.join(claude_home(), "settings.json"))
-            return {"models": MODELS, "efforts": EFFORTS, "folders": self._folders(history),
+            return {"kinds": ["code", "chat"], "private": bool(self.incognito), "models": MODELS, "efforts": EFFORTS, "folders": self._folders(history),
                     "usual": {"model": most(models) or "opus", "effort": efforts},
                     "computer": {"model": family(settings.get("model")), "effort": settings.get("effortLevel") if settings.get("effortLevel") in EFFORTS else ""}}
 
-    def start(self, model, effort, folder, text, nonce, own_mode=False):
+    def is_chat(self, job):
+        return bool(job) and job in read_json(self._chats).get("jobs", [])
+
+    def _remember_chat(self, job):
+        os.makedirs(home(), mode=0o700, exist_ok=True)
+        with open(self._chats + ".new", "w") as f:
+            json.dump({"jobs": [*read_json(self._chats).get("jobs", []), job][-CHATS:]}, f)
+        os.replace(self._chats + ".new", self._chats)
+
+    def start(self, model, effort, folder, text, nonce, own_mode=False, chat=False, private=False):
         """It asks before doing things, on the watch too, unless `own_mode` leaves that to Claude Code's settings."""
         text = str(text).strip()
-        if model not in MODELS or effort not in EFFORTS or not text or len(text) > 2000:
+        if model not in MODELS or effort not in EFFORTS or not text or len(text) > 2000 or private and not self.incognito:
             raise Refused("That session couldn't be started.")
         with self._lock:
             if nonce in self._done:
                 return self._done[nonce]
-            if folder not in [f["path"] for f in self._folders(self._history())]:
+            trusted = [f["path"] for f in self._folders(self._history())]
+            if chat and private:
+                folder = os.path.join(home(), "chats")
+                os.makedirs(folder, mode=0o700, exist_ok=True)
+            elif chat:
+                if not trusted:
+                    raise Refused("Open Claude Code in a folder on your computer once first.")
+                folder = trusted[0]  # It has to be somewhere, though a chat can't see what's in it.
+            elif folder not in trusted:
                 raise Refused("Claude Code doesn't trust that folder. Open it there once first.")
             program = claude_program()
             if not program:
                 raise Refused("Claude Code isn't on your computer.")
             name = " ".join(text.split())
-            name = name if len(name) <= 40 else name[:40].rsplit(" ", 1)[0] + "…"
-            # A file, not a pipe: the service this starts would hold a pipe open long after it's done.
-            with tempfile.TemporaryFile("w+") as said:
-                try:
-                    code = subprocess.run([program, "--bg", "--model", model, "--effort", effort, "--name", name.lstrip("-") or "From the watch",
-                                           *([] if own_mode else ["--permission-mode", "manual"]), "--", text],
-                                          cwd=folder, env=clean_environment(), stdin=subprocess.DEVNULL, stdout=said, stderr=said, timeout=45).returncode
-                except (OSError, subprocess.TimeoutExpired):
-                    raise Refused("Claude Code took too long. Check on your computer whether it started.") from None
-                said.seek(0)
-                words = said.read()
-            if code:
-                if "not trusted" in words:
-                    raise Refused("Claude Code doesn't trust that folder. Open it there once first.")
-                if re.search(r"log ?in|sign", words, re.I):
-                    raise Refused("Claude Code isn't signed in on your computer.")
-                raise Refused("Claude Code couldn't start it.")
+            name = (name if len(name) <= 40 else name[:40].rsplit(" ", 1)[0] + "…").lstrip("-") or "From the watch"
+            args = ["--model", model, "--effort", effort]
+            mode = [] if own_mode or chat else ["--permission-mode", "manual"]
+            if private:
+                self.incognito.start(program, [*args, *(CHAT_ARGS if chat else [*mode, "--permission-prompt-tool", "stdio"])], folder, name, text, chat)
+            else:
+                # Its settings are left out of a chat, but not the hooks, which bring it replies.
+                extra = [*CHAT_ARGS, "--settings", json.dumps({"hooks": hooks()}), "--remote-control"] if chat else mode
+                said = self._run([program, "--bg", *args, "--name", name, *extra, "--", text], folder)
+                job = re.search(r"backgrounded\W+(\w+)", said)
+                if chat and job:
+                    self._remember_chat(job[1])
             self._done[nonce] = "started"
             while len(self._done) > 200:
                 self._done.popitem(last=False)
             return "started"
+
+    @staticmethod
+    def _run(command, folder):
+        # A file, not a pipe: the service this starts would hold a pipe open long after it's done.
+        with tempfile.TemporaryFile("w+") as said:
+            try:
+                code = subprocess.run(command, cwd=folder, env=clean_environment(), stdin=subprocess.DEVNULL, stdout=said, stderr=said, timeout=45).returncode
+            except (OSError, subprocess.TimeoutExpired):
+                raise Refused("Claude Code took too long. Check on your computer whether it started.") from None
+            said.seek(0)
+            words = said.read()
+        if code:
+            if "not trusted" in words:
+                raise Refused("Claude Code doesn't trust that folder. Open it there once first.")
+            if re.search(r"log ?in|sign", words, re.I):
+                raise Refused("Claude Code isn't signed in on your computer.")
+            raise Refused("Claude Code couldn't start it.")
+        return words

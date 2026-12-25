@@ -2,7 +2,7 @@
   "name": "claude-sessions",
   "description": "Check on Claude Code sessions from a Pebble, and answer them",
   "author": "BananaAficionado",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "keywords": [
     "pebble-app"
   ],

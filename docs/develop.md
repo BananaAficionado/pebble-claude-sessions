@@ -46,8 +46,9 @@ the answers Claude itself offers with a question.
     node tests/phone.js
     python3 desktop/try_it.py "desktop/target/release/bundle/macos/Claude Sessions.app/Contents/MacOS/claude-sessions"
     bridge/.venv/bin/python tests/test_claude.py /path/to/claude    # real Claude Code with a stand-in model, free
+    bridge/.venv/bin/python tests/test_chats.py /path/to/claude     # the same, for chats and incognito
 
-GitHub runs all but the last for every push, and builds both apps. It also lets the Mac app take over from a real terminal install
+GitHub runs all but the last two for every push, and builds both apps. It also lets the Mac app take over from a real terminal install
 (`desktop/take_over.py`), which only runs there, as it changes the account's own settings.
 
 ## Pictures

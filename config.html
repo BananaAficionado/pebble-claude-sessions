@@ -40,10 +40,15 @@
 <section>
   <h2>New sessions</h2>
   <p class="dim">What the watch starts with. You can still change it there each time.</p>
-  <label for="model">Model</label>
+  <label for="model">Model for Claude Code</label>
   <select id="model" disabled>
-    <option value="usual">The one I use most</option><option value="last">The last one I picked on the watch</option><option value="computer">Claude Code’s default on the computer</option>
-    <option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option><option value="fable">Fable</option>
+    <option value="fable">Fable</option><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option>
+    <option value="last">The last one I picked on the watch</option><option value="usual">The one I use most</option><option value="computer">Claude Code’s default on the computer</option>
+  </select>
+  <label for="chatModel">Model for a Claude chat</label>
+  <select id="chatModel" disabled>
+    <option value="fable">Fable</option><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option>
+    <option value="last">The last one I picked on the watch</option>
   </select>
   <label for="effort">Effort</label>
   <select id="effort" disabled>
@@ -54,7 +59,8 @@
   <select id="asks" disabled>
     <option value="ask">Ask me, on the watch too</option><option value="own">Leave it to Claude Code’s own settings</option>
   </select>
-  <p class="dim">Sessions run on your computer, in a folder Claude Code already trusts. The Claude app on your phone keeps its choice of model to itself, so it can’t be read from here.</p>
+  <p class="dim"><b>Claude Code</b> works in a folder on your computer that it already trusts. A <b>Claude chat</b> just talks, and can search the web. Chats also show in the Claude app on your phone, under Code, if Remote Control is on for your account. They can’t join its ordinary chats, as Claude doesn’t let other apps do that.</p>
+  <p class="dim">Either can be <b>Incognito</b>: your computer doesn’t save the conversation, and it goes to no other model for a summary. Anthropic still handles it as it does any message. Files that Claude Code changes stay changed.</p>
 </section>
 <section>
   <h2>Look</h2>
@@ -79,12 +85,12 @@
       $('paired').textContent = s.url ? 'Paired with ' + s.url.replace(/^https?:\/\//, '') + '.' : '';
       $('save').disabled = $('dark').disabled = false;
       $('dark').checked = s.dark;
-      ['model', 'effort', 'asks'].forEach(function (k) { $(k).value = s[k]; $(k).disabled = false; });
+      ['model', 'chatModel', 'effort', 'asks'].forEach(function (k) { $(k).value = s[k]; $(k).disabled = false; });
       say('');
     });
   });
   $('dark').onchange = function () { Pebble.sendMessage('pkjs', { type: 'dark', on: $('dark').checked }); };
-  ['model', 'effort', 'asks'].forEach(function (k) {
+  ['model', 'chatModel', 'effort', 'asks'].forEach(function (k) {
     $(k).onchange = function () { var m = { type: 'start' }; m[k] = $(k).value; Pebble.sendMessage('pkjs', m); };
   });
   $('save').onclick = function () {

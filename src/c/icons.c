@@ -177,6 +177,13 @@ void icon_draw(GContext *ctx, char kind, GPoint c, int r, GColor color, GColor b
       graphics_context_set_fill_color(ctx, back);
       box(ctx, c, r, -2, -2, 5, 5, 0);
       break;
+    case 'h':
+      box(ctx, c, r, -4, -8, 9, 6, r / 4);
+      box(ctx, c, r, -8, -3, 17, 2, 0);
+      graphics_fill_circle(ctx, at(c, r, -4, 4), r * 3 / 8);
+      graphics_fill_circle(ctx, at(c, r, 4, 4), r * 3 / 8);
+      box(ctx, c, r, -2, 3, 4, 1 + (r < 8), 0);
+      break;
     case 'f':
       box(ctx, c, r, -8, -6, 7, 4, 1);
       box(ctx, c, r, -8, -4, 16, 10, 2);

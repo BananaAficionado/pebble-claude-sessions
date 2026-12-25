@@ -134,7 +134,7 @@ function showAsk(a, wanted) {
 
 function showSessions(now) {
   tell('sessions', 0, '', null, pack(now.sessions.slice(0, 14).map(function (s) {
-    return [s.id, s.state, clean(s.title, 90), clean(s.line, 90).replace(/\n/g, ' '), ago(s.at), s.canReply ? '1' : '0',
+    return [s.id, s.state, clean(s.title, 90), clean((s.private ? 'Incognito · ' : s.chat ? 'Chat · ' : '') + s.line, 90).replace(/\n/g, ' '), ago(s.at), s.canReply ? '1' : '0',
             s.step[1] && s.running ? s.step[0] + '/' + s.step[1] : '', String(s.seconds || 0), s.running ? '1' : '0'];
   })));
 }
@@ -218,7 +218,7 @@ function showSession(id, quietly) {
     add('?', 'Claude asks', clean(s.ask, 300));
     var steps = stepRows(s.steps || []), working = s.state === 'working';
     if (working) add('*', 'Right now', clean(s.activity || (steps.length ? '' : 'Thinking'), 200));
-    var by = s.by === 'start' ? (s.coming ? 'Summary on its way' : 'How it starts') : (working ? 'In short' : 'Summary') + (s.by === 'Claude' ? '' : ' · ' + clean(s.by, 20));
+    var by = s.by === 'start' ? (s.coming ? 'Summary on its way' : s.message ? 'How it starts' : 'Claude said') : (working ? 'In short' : 'Summary') + (s.by === 'Claude' ? '' : ' · ' + clean(s.by, 20));
     if (!working) add('=', by, clean(s.summary, 700));
     rows = rows.concat(steps);
     if (working) add('=', by, clean(s.summary, 700));
@@ -229,8 +229,10 @@ function showSession(id, quietly) {
       pieces(clean(s.message, 3000), 450).slice(0, 7).forEach(function (p, i) { rows.push(['t', 'b', i ? '' : 'Full message', p, '']); });
       if (s.cut) rows.push(['t', '', '', '(' + count(s.cut) + ' more letters are on your computer.)', '']);
     }
+    if (s.private) add('h', 'Incognito', 'Kept only in memory, and gone when you end it or after an hour without a message.');
     var data = pack(rows), replies = pack(s.offers.slice(0, 4).map(function (o) { return ['1', clean(o, 100)]; })
-      .concat(s.general.map(function (g) { return ['0', clean(g, 100)]; })));
+      .concat(s.general.map(function (g) { return ['0', clean(g, 100)]; }))
+      .concat(s.private ? [['2', 'End and forget']] : []));
     // The watch counts the seconds itself.
     var shown = JSON.stringify([rows[0].slice(0, 2), rows[0].slice(3, 4), rows[0].slice(5), rows.slice(1), replies]);
     if (quietly && shown === openShown) return;
@@ -241,29 +243,36 @@ function showSession(id, quietly) {
 }
 
 // Starting a session. The choices begin at what the settings say, and the bridge knows what's usual.
-var MODEL_NAMES = { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku', fable: 'Fable' };
+var MODEL_NAMES = { fable: 'Fable', opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' };
 var EFFORT_NAMES = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
 var choices = null;
 
+// What each kind of session starts with, until the settings say otherwise.
+var FIRST_MODEL = { model: 'opus', chatModel: 'sonnet' };
+
 function startingPoint(o, s, before) {
-  function pick(how, last, computer, usual, all) {
-    var wanted = how === 'last' ? last : how === 'computer' ? computer : how && how !== 'usual' ? how : usual;
-    return all.indexOf(wanted) >= 0 ? wanted : usual;
+  function pick(how, last, computer, usual, all, first) {
+    var wanted = how === 'last' ? last : how === 'computer' ? computer : how === 'usual' ? usual : how;
+    return [wanted, first, usual].filter(function (w) { return all.indexOf(w) >= 0; })[0];
   }
-  var model = pick(s.model, before.model, o.computer.model, o.usual.model, o.models);
+  function model(kind) {
+    return o.models.indexOf(pick(s[kind] || FIRST_MODEL[kind], before[kind], o.computer.model, o.usual.model, o.models, FIRST_MODEL[kind]));
+  }
   var efforts = {};
-  o.models.forEach(function (m) { efforts[m] = pick(s.effort, (before.efforts || {})[m], o.computer.effort, o.usual.effort[m], o.efforts); });
+  o.models.forEach(function (m) { efforts[m] = pick(s.effort || 'usual', (before.efforts || {})[m], o.computer.effort, o.usual.effort[m], o.efforts); });
   var paths = o.folders.map(function (f) { return f.path; });
-  return { model: o.models.indexOf(model), folder: Math.max(0, paths.indexOf(before.folder)), efforts: efforts };
+  return { model: model('model'), chatModel: model('chatModel'), folder: Math.max(0, paths.indexOf(before.folder)), efforts: efforts };
 }
 
 function showChoices(seq) {
   ask({ op: 'options' }, 30000, function (error, o) {
     if (error) return tell('new', seq, '', error);
+    // A bridge from before these could be chosen would start an ordinary session instead, and keep it.
+    var kinds = !!(o.kinds && o.private);
     if (!o.folders.length) return tell('new', seq, '', 'No trusted folders. Open Claude Code in one on your computer first.');
     choices = o;
     var at = startingPoint(o, settings(), stored('started', {}));
-    var rows = [[String(at.model), String(at.folder)]];
+    var rows = [[String(at.model), String(at.folder), String(at.chatModel), kinds ? '1' : '0']];
     o.models.forEach(function (m) { rows.push(['m', MODEL_NAMES[m] || m, String(o.efforts.indexOf(at.efforts[m]))]); });
     o.efforts.forEach(function (e) { rows.push(['e', EFFORT_NAMES[e] || e, '']); });
     o.folders.forEach(function (f) { rows.push(['f', clean(f.name, 40), '']); });
@@ -274,11 +283,17 @@ function showChoices(seq) {
 function startSession(seq, text) {
   var parts = text.split(FIELD), o = choices;
   var model = o && o.models[parts[0]], effort = o && o.efforts[parts[1]], folder = o && o.folders[parts[2]];
+  var chat = parts[3] === '1', incognito = parts[4] === '1';
   if (!model || !effort || !folder) return tell('result', seq, '', 'Go back and choose again');
-  act(seq, '', { op: 'start', model: model, effort: effort, folder: folder.path, text: parts.slice(3).join(' '), ownMode: settings().asks === 'own' }, 60000, function () {
-    var before = stored('started', {}), efforts = before.efforts || {};
-    efforts[model] = effort;
-    localStorage.setItem('started', JSON.stringify({ model: model, efforts: efforts, folder: folder.path }));
+  act(seq, '', { op: 'start', chat: chat, private: incognito, model: model, effort: effort, folder: chat ? '' : folder.path, text: parts.slice(5).join(' '),
+                 ownMode: settings().asks === 'own' }, 60000, function () {
+    if (incognito) return;  // Not even its choices are remembered.
+    var before = stored('started', {});
+    before.efforts = before.efforts || {};
+    before.efforts[model] = effort;
+    before[chat ? 'chatModel' : 'model'] = model;
+    if (!chat) before.folder = folder.path;
+    localStorage.setItem('started', JSON.stringify(before));
   });
 }
 
@@ -337,6 +352,7 @@ var commands = {
       tell('usage', seq, '', null, pack(rows));
     });
   },
+  end: function (seq, id) { act(seq, id, { op: 'end', id: id }); },
   reply: function (seq, id, text) { act(seq, id, { op: 'reply', id: id, text: text }); },
   decide: function (seq, id, text) {
     if (text === 'allow' || text === 'deny') act(seq, id, { op: 'decide', id: id, allow: text === 'allow' });
@@ -360,7 +376,7 @@ Pebble.addEventListener('ready', function () {
 
 Pebble.addEventListener('configmessage', function (e) {
   var m = e.data || {};
-  if (m.type === 'load') return e.respond({ url: settings().url, paired: isPaired(), dark: !!settings().dark, model: settings().model || 'usual', effort: settings().effort || 'usual', asks: settings().asks || 'ask' });
+  if (m.type === 'load') return e.respond({ url: settings().url, paired: isPaired(), dark: !!settings().dark, model: settings().model || FIRST_MODEL.model, chatModel: settings().chatModel || FIRST_MODEL.chatModel, effort: settings().effort || 'usual', asks: settings().asks || 'ask' });
   if (m.type === 'dark') {
     save({ dark: !!m.on });
     sendLook();
@@ -368,7 +384,9 @@ Pebble.addEventListener('configmessage', function (e) {
   }
   if (m.type === 'start') {
     var given = {};
-    if (/^(usual|last|computer|opus|sonnet|haiku|fable)$/.test(m.model)) given.model = m.model;
+    ['model', 'chatModel'].forEach(function (k) {
+      if (/^(usual|last|computer|fable|opus|sonnet|haiku)$/.test(m[k])) given[k] = m[k];
+    });
     if (/^(usual|last|computer|low|medium|high|xhigh|max)$/.test(m.effort)) given.effort = m.effort;
     if (/^(ask|own)$/.test(m.asks)) given.asks = m.asks;
     save(given);

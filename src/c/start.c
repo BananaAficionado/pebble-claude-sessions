@@ -1,9 +1,10 @@
 #include "ui.h"
 
-// A new session: what to do, and the model, effort and folder to do it with. Select steps through the choices.
+// A new session: what to do, whether it's Claude Code or a chat, and what to do it with. Select steps through the choices.
 
 #define MOST 8
-enum { SAY, MODEL, EFFORT, FOLDER, ROWS };
+enum { SAY, KIND, MODEL, EFFORT, PRIVATE, FOLDER, ROWS };  // Folder is last, as a chat has none.
+enum { CODE, CHAT };
 
 typedef struct {
   const char *name[MOST];
@@ -17,20 +18,24 @@ static Layer *s_star;
 static Table s_data;
 static Choice s_choice[ROWS];
 static int s_effort[MOST];  // Each model's.
+static int s_model[2];      // Each kind's.
+static bool s_kinds;        // Whether the bridge knows of chats and incognito.
 static char s_words[110];
 static Fx s_slide_fx;
 static int s_slide = 1000;
 static bool s_sliding[ROWS];
 static const char *s_before[ROWS];
 
-static uint16_t row_count(MenuLayer *menu, uint16_t section, void *context) { return ROWS; }
+static uint16_t row_count(MenuLayer *menu, uint16_t section, void *context) { return (s_choice[KIND].at == CHAT ? FOLDER : ROWS) - (s_kinds ? 0 : 2); }
+// The choice in a row, without the two an older bridge can't offer.
+static int what(int row) { return s_kinds || row == SAY ? row : row < 3 ? row + 1 : FOLDER; }
 static int16_t row_height(MenuLayer *menu, MenuIndex *index, void *context) { return index->row == SAY ? FIT(76, 60, 46) : FIT(76, 62, 46); }
 static int16_t heading_height(MenuLayer *menu, uint16_t section, void *context) { return HEADING; }
 static void draw_heading(GContext *ctx, const Layer *cell, uint16_t section, void *context) { menu_heading(ctx, cell, '+', "New session"); }
 
 static void draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *context) {
   GRect b = layer_get_bounds(cell);
-  int row = index->row, aside = menu_aside(row);
+  int row = what(index->row), aside = menu_aside(index->row);
   if (row == SAY) {
     menu_words(ctx, cell, 'm', "Say what to do", "", aside, 0);
     menu_line(ctx, cell);
@@ -40,13 +45,13 @@ static void draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *c
   Choice *c = &s_choice[row];
   GColor color = lit ? g_look.on_accent : g_look.fore, dim = lit ? g_look.on_accent : g_look.accent, back = lit ? g_look.accent : g_look.back;
   // What it is.
-  static const char icons[] = {0, 'M', 'g', 'f'};
-  static const char *const names[] = {"", "Model", "Effort", "Folder"};
+  static const char icons[] = {0, 0, 'M', 'g', 'h', 'f'};
+  static const char *const names[] = {"", "Session", "Model", "Effort", "Incognito", "Folder"};
   GFont small = fonts_get_system_font(FONT_SMALL_BOLD), big = fonts_get_system_font(FONT_BODY_BOLD);
   int side = FIT(36, 8, 6), r = FIT(7, 7, 5), y = FIT(4, 2, 0);
   GSize size = graphics_text_layout_get_content_size(names[row], small, GRect(0, 0, 100, 24), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
   int x = FIT((b.size.w - size.w - 2 * r - 6) / 2, side, side) + aside;
-  icon_draw(ctx, icons[row], GPoint(x + r, y + FIT(13, 13, 10)), r, dim, back, 0);
+  icon_draw(ctx, row != KIND ? icons[row] : c->at == CHAT ? 'b' : '$', GPoint(x + r, y + FIT(13, 13, 10)), r, dim, back, 0);
   graphics_context_set_text_color(ctx, dim);
   graphics_draw_text(ctx, names[row], small, GRect(x + 2 * r + 6, y, size.w + 4, 24), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
   // What it is set to. The old one leaves to the left as the new one comes from the right.
@@ -90,14 +95,16 @@ static void change(int row, int to) {
 
 static void start(const char *text) {
   static char all[700], with[48];
+  bool chat = s_choice[KIND].at == CHAT, private = s_choice[PRIVATE].at;
   Choice *c = s_choice;
-  snprintf(all, sizeof(all), "%d\x1f%d\x1f%d\x1f%s", c[MODEL].at, c[EFFORT].at, c[FOLDER].at, text);
-  snprintf(with, sizeof(with), "%s · %s", c[MODEL].name[c[MODEL].at], c[EFFORT].name[c[EFFORT].at]);
+  snprintf(all, sizeof(all), "%d\x1f%d\x1f%d\x1f%d\x1f%d\x1f%s", c[MODEL].at, c[EFFORT].at, c[FOLDER].at, chat, private, text);
+  if (private || chat) snprintf(with, sizeof(with), "%s · %s", private ? "Incognito" : "Chat", c[MODEL].name[c[MODEL].at]);
+  else snprintf(with, sizeof(with), "%s · %s", c[MODEL].name[c[MODEL].at], c[EFFORT].name[c[EFFORT].at]);
   send_window_push("start", "", all, text, with, true, menu_chosen_y(s_menu, row_count, row_height, heading_height));
 }
 
 static void on_select(MenuLayer *menu, MenuIndex *index, void *context) {
-  int row = index->row;
+  int row = what(index->row);
   if (!s_data.count) return;
   if (row == SAY) {
     dictate(start);
@@ -107,8 +114,13 @@ static void on_select(MenuLayer *menu, MenuIndex *index, void *context) {
   if (c->count < 2) return;
   memset(s_sliding, 0, sizeof(s_sliding));
   change(row, (c->at + 1) % c->count);
-  // Each model comes with the effort that goes with it.
-  if (row == MODEL) change(EFFORT, s_effort[c->at]);
+  // Each kind comes with its model, and each model with the effort that goes with it.
+  if (row == MODEL) s_model[s_choice[KIND].at] = c->at;
+  if (row == KIND) {
+    change(MODEL, s_model[c->at]);
+    menu_layer_reload_data(s_menu);
+  }
+  if (row == KIND || row == MODEL) change(EFFORT, s_effort[s_choice[MODEL].at]);
   if (row == EFFORT) s_effort[s_choice[MODEL].at] = c->at;
   fx_start(&s_slide_fx, 170, EaseOut, on_slide, NULL);
 }
@@ -140,10 +152,18 @@ void start_window_data(const char *data, const char *error) {
   for (int i = 0; i < s_choice[MODEL].count; i++) {
     if (s_effort[i] < 0 || s_effort[i] >= s_choice[EFFORT].count) s_effort[i] = 0;
   }
-  int model = atoi(s_data.cell[0][0]), folder = atoi(s_data.cell[0][1]);
-  if (model > 0 && model < s_choice[MODEL].count) s_choice[MODEL].at = model;
+  s_choice[KIND] = (Choice){.name = {"Claude Code", "Claude chat"}, .count = 2};
+  s_choice[PRIVATE] = (Choice){.name = {"Off", "On"}, .count = 2};
+  s_kinds = s_data.cell[0][3][0] == '1';
+  int folder = atoi(s_data.cell[0][1]);
+  for (int i = 0; i < 2; i++) {
+    int model = atoi(s_data.cell[0][i * 2]);
+    s_model[i] = model > 0 && model < s_choice[MODEL].count ? model : 0;
+  }
+  s_choice[MODEL].at = s_model[CODE];
   if (folder > 0 && folder < s_choice[FOLDER].count) s_choice[FOLDER].at = folder;
   s_choice[EFFORT].at = s_effort[s_choice[MODEL].at];
+  menu_layer_reload_data(s_menu);
   layer_set_hidden(menu_layer_get_layer(s_menu), false);
   menu_enter(s_menu);
 }

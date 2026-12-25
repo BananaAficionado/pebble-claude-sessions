@@ -7,7 +7,8 @@ WHAT IT DOES
 - Follows one closely: time, tokens, context, steps, a short summary and the full message.
 - Permission requests: read exactly what Claude wants to do, then Deny or Allow once.
 - Replies: pick one of the answers Claude offers, or dictate your own.
-- New sessions by voice, with the model, effort and folder you choose.
+- New sessions by voice: Claude Code, or a chat that can search the web. You choose the model and effort.
+- Incognito sessions, which your Mac doesn't save.
 - Usage: your plan's limits, and tokens.
 
 WHAT YOU NEED

@@ -108,6 +108,13 @@ class Hub:
         with self.changed:
             self.changed.notify_all()
 
+    def forget(self, sid):
+        """A session that isn't to be kept has ended."""
+        with self.changed:
+            for kept in (self.finals, self.queued, self.windows):
+                kept.pop(sid, None)
+            self.changed.notify_all()
+
     def handle(self, conn):
         """One hook, from its event to its answer."""
         heard = b""
@@ -196,7 +203,7 @@ class Hub:
 
     # From the watch.
 
-    def _once(self, nonce, act):
+    def once(self, nonce, act):
         """Bluetooth or the network may deliver a request twice, and it must only count once."""
         with self.changed:
             if nonce in self._sent:
@@ -222,7 +229,7 @@ class Hub:
                 self.queued.setdefault(sid, []).append(text)
                 return "queued"
             raise Refused("This session can't be woken yet. Send it one message on your computer first.")
-        return self._once(nonce, act)
+        return self.once(nonce, act)
 
     def _find(self, rid):
         p = self.pending.get(rid)
@@ -246,9 +253,13 @@ class Hub:
             while len(self._decided) > SENT:
                 self._decided.popitem(last=False)
             return "done"
-        out = self._once(nonce, act)
+        out = self.once(nonce, act)
         if nonce in self._decided and not self._taken(*self._decided[nonce]):
             raise Refused("Claude Code wants this one answered on your computer.")
+        if allow is True and self.sessions and nonce in self._decided:
+            p = self._decided[nonce][0]
+            if self.sessions.refused(p.session, p.tool, p.given):
+                raise Refused("Claude Code's safety check refused it. It can't be allowed in incognito.")
         return out
 
     def _taken(self, p, since):
@@ -279,7 +290,7 @@ class Hub:
                 p.output = {"behavior": "allow", "updatedInput": {**p.given, "answers": p.answers}}
                 return "done"
             return "more"
-        return self._once(nonce, act)
+        return self.once(nonce, act)
 
     def can_wake(self, sid):
         w = self.waiters.get(sid)

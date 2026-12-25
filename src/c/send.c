@@ -12,6 +12,7 @@ static uint32_t s_seq;
 static bool s_settled;  // The request on the screen underneath needs nothing more.
 static AppTimer *s_timer, *s_wait_timer;
 static enum { ASKING, SENDING, FLYING, SENT, FAILED } s_state;
+static bool ending(void) { return !strcmp(s_cmd, "end"); }
 static bool s_bare;  // A decision: no words to send, so it only waits.
 static GColor s_color, s_ink;
 
@@ -74,7 +75,7 @@ static void draw_title(GContext *ctx, GRect b, int rise) {
   int r = FIT(7, 7, 5), side = FIT(56, 6, 4), y = TITLE_Y - rise;
   GSize size = graphics_text_layout_get_content_size(s_title, font, GRect(0, 0, b.size.w - 2 * side - 2 * r - 6, 22), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
   int x = (b.size.w - size.w - 2 * r - 6) / 2;
-  icon_draw(ctx, !strcmp(s_cmd, "start") ? '+' : s_bare ? 's' : 'b', GPoint(x + r, y + FIT(13, 13, 10)), r, s_ink, s_color, 0);
+  icon_draw(ctx, !strcmp(s_cmd, "start") ? '+' : s_bare ? 's' : ending() ? 'h' : 'b', GPoint(x + r, y + FIT(13, 13, 10)), r, s_ink, s_color, 0);
   graphics_context_set_text_color(ctx, s_ink);
   graphics_draw_text(ctx, s_title, font, GRect(x + 2 * r + 6, y, size.w + 4, 22), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
   graphics_context_set_fill_color(ctx, s_ink);
@@ -97,11 +98,11 @@ static void draw_frame(GContext *ctx, GRect b) {
     send.origin.y += asides + s_bubble * 70 / 1000;
     graphics_context_set_fill_color(ctx, s_ink);
     graphics_fill_rect(ctx, send, BUTTON_HEIGHT / 2, GCornersAll);
-    const char *does = !strcmp(s_cmd, "start") ? "Start" : "Send";
+    const char *does = !strcmp(s_cmd, "start") ? "Start" : ending() ? "End" : "Send";
     GFont font = fonts_get_system_font(FONT_BODY_BOLD);
     int r = FIT(8, 8, 6), wide = graphics_text_layout_get_content_size(does, font, send, GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft).w;
     int x = send.origin.x + (BUTTON_WIDTH - wide - 2 * r - 7) / 2;
-    icon_draw(ctx, '>', GPoint(x + r, send.origin.y + BUTTON_HEIGHT / 2), r, s_color, s_ink, 0);
+    icon_draw(ctx, ending() ? 'X' : '>', GPoint(x + r, send.origin.y + BUTTON_HEIGHT / 2), r, s_color, s_ink, 0);
     graphics_context_set_text_color(ctx, s_color);
     graphics_draw_text(ctx, does, font, GRect(x + 2 * r + 7, send.origin.y + FIT(1, 0, 1), wide + 4, BUTTON_HEIGHT), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
   }
@@ -160,6 +161,7 @@ static void finish(void *unused) {
   s_timer = NULL;
   reply_menu_remove();
   if (!strcmp(s_cmd, "start")) start_window_remove();
+  if (ending()) session_window_remove();
   if (s_settled) ask_window_remove();
   window_stack_pop(true);
 }
@@ -210,7 +212,7 @@ void send_window_result(uint32_t seq, const char *data, const char *error) {
     return;
   }
   snprintf(s_result, sizeof(s_result), "%s", s_bare ? (!strcmp(s_text, "allow") ? "Allowed" : "Denied") : !strcmp(data, "queued") ? "Goes when this turn ends"
-           : !strcmp(s_cmd, "start") ? "Started" : "Sent");
+           : !strcmp(s_cmd, "start") ? "Started" : ending() ? "Ended" : "Sent");
   if (s_bare) {
     end();
     return;
@@ -270,9 +272,9 @@ void send_window_push(const char *cmd, const char *id, const char *text, const c
   snprintf(s_id, sizeof(s_id), "%s", id);
   snprintf(s_shown, sizeof(s_shown), "%s", shown);
   s_bare = !strcmp(cmd, "decide");
-  snprintf(s_title, sizeof(s_title), s_bare || !strcmp(cmd, "start") ? "%s" : "To %s", to);
-  s_color = s_bare ? (!strcmp(text, "allow") ? YES_GREEN : ERROR_RED) : g_look.accent;
-  s_ink = s_bare ? GColorWhite : g_look.on_accent;
+  snprintf(s_title, sizeof(s_title), s_bare || ending() || !strcmp(cmd, "start") ? "%s" : "To %s", to);
+  s_color = s_bare ? (!strcmp(text, "allow") ? YES_GREEN : ERROR_RED) : ending() ? ERROR_RED : g_look.accent;
+  s_ink = s_bare || ending() ? GColorWhite : g_look.on_accent;
   s_from_y = from_y;
   s_grow = s_bubble = s_fly = s_end = 0;
   s_state = ASKING;

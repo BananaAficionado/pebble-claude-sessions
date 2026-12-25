@@ -1,6 +1,6 @@
 #include "ui.h"
 
-// Ways to answer, in three parts: what Claude suggests, saying it, and replies that suit anything.
+// Ways to answer, in parts: what Claude suggests, saying it, and replies that suit anything. An incognito one can be ended too.
 
 static Window *s_window;
 static MenuLayer *s_menu;
@@ -29,17 +29,18 @@ void dictate_stop(void) {
   s_dictation = NULL;
 }
 
-enum { SUGGESTED, SPOKEN, QUICK, PARTS };
+enum { SUGGESTED, SPOKEN, QUICK, ENDING, PARTS };
 
 static int offers(void) {
   int n = 0;
   while (n < s_rows->count && s_rows->cell[n][0][0] == '1') n++;
   return n;
 }
+static int endings(void) { return s_rows->count && s_rows->cell[s_rows->count - 1][0][0] == '2'; }
 
 static uint16_t part_count(MenuLayer *menu, void *context) { return PARTS; }
 static uint16_t row_count(MenuLayer *menu, uint16_t part, void *context) {
-  return part == SUGGESTED ? offers() : part == SPOKEN ? 1 : s_rows->count - offers();
+  return part == SUGGESTED ? offers() : part == SPOKEN ? 1 : part == ENDING ? endings() : s_rows->count - offers() - endings();
 }
 static int16_t row_height(MenuLayer *menu, MenuIndex *index, void *context) {
   return index->section == SUGGESTED ? FIT(68, 62, 46) : FIT(56, 46, 34);
@@ -47,16 +48,19 @@ static int16_t row_height(MenuLayer *menu, MenuIndex *index, void *context) {
 static int16_t heading_height(MenuLayer *menu, uint16_t part, void *context) { return row_count(menu, part, NULL) ? HEADING : 0; }
 static void draw_heading(GContext *ctx, const Layer *cell, uint16_t part, void *context) {
   if (!row_count(s_menu, part, NULL)) return;
-  menu_heading(ctx, cell, part == SUGGESTED ? '*' : part == SPOKEN ? 'm' : 'b', part == SUGGESTED ? "Claude suggests" : part == SPOKEN ? "Say it" : "Quick replies");
+  static const char icons[] = {'*', 'm', 'b', 'h'};
+  static const char *const names[] = {"Claude suggests", "Say it", "Quick replies", "Incognito"};
+  menu_heading(ctx, cell, icons[part], names[part]);
 }
 
 static const char *row_text(MenuIndex *index) {
+  if (index->section == ENDING) return s_rows->cell[s_rows->count - 1][1];
   return index->section == SPOKEN ? "Dictate" : s_rows->cell[index->section == SUGGESTED ? index->row : offers() + index->row][1];
 }
 
 static void draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *context) {
   int place = index->row + (index->section ? offers() : 0) + (index->section == QUICK);
-  menu_words(ctx, cell, index->section == SPOKEN ? 'm' : 0, row_text(index), "", menu_aside(place), 0);
+  menu_words(ctx, cell, index->section == SPOKEN ? 'm' : index->section == ENDING ? 'X' : 0, row_text(index), "", menu_aside(place), 0);
   if (index->row + 1 < row_count(s_menu, index->section, NULL)) menu_line(ctx, cell);
 }
 
@@ -66,6 +70,7 @@ static void confirm(const char *text) {
 
 static void on_select(MenuLayer *menu, MenuIndex *index, void *context) {
   if (index->section == SPOKEN) dictate(confirm);
+  else if (index->section == ENDING) send_window_push("end", s_id, "", "End this session and forget what was said?", s_to, true, menu_chosen_y(s_menu, row_count, row_height, heading_height));
   else confirm(row_text(index));
 }
 

@@ -43,7 +43,9 @@ Then, if you like:
 - **Answers permission requests.** Read exactly what Claude wants to do, then Deny or Allow once. The request on the Mac stays open
   too, and the first answer counts.
 - **Replies.** Pick one of the answers Claude offers, or dictate your own. Claude's multiple-choice questions work too.
-- **Starts new sessions** from your voice, with the model, effort and folder you choose. It begins at what you use most.
+- **Starts new sessions** from your voice: Claude Code in a folder of yours, or a Claude chat that just talks and can search the web. Choose
+  the model and effort, or leave them at Opus for Claude Code and Sonnet for a chat.
+- **Goes incognito** when you want. That session isn't saved on the Mac, and is forgotten when you end it.
 - **Shows your usage.** Plan limits, and tokens over the last 5 hours and 7 days.
 - **Works by touch or buttons**, in light or dark.
 
@@ -80,8 +82,10 @@ An early version.
 What it can't do:
 
 - **Cloud sessions** that don't run on the Mac aren't shown.
-- **The Claude iPhone app** can't be reached from a Pebble app, so this talks to Claude Code instead.
-- **Some requests** still need an answer at the Mac, when Claude Code's own safety checks insist. The watch says so.
+- **Your ordinary chats in the Claude app** can't be read or added to, as Claude doesn't let other apps do that. Chats from the watch run
+  through Claude Code on the Mac, and show in the Claude app under **Code**, if your account has Remote Control.
+- **Some requests** still need an answer at the Mac, when Claude Code's own safety checks insist. The watch says so. In
+  an incognito session, those are refused.
 - **Plan limits** are only as fresh as the watch says: they're what the Claude app last noted. Token counts are for this Mac.
 - **An idle background session** may be stopped after about an hour, and then can't be woken from the watch.
 
@@ -92,6 +96,7 @@ What it can't do:
 | **Between watch and Mac** | Encrypted, with a key made on your Mac and shared only by the pairing code. Tailscale encrypts it again |
 | **On the home network or the internet** | Nothing listens there. The Mac app answers only through Tailscale and on the Mac itself |
 | **Summaries** | A session's latest messages go to whoever writes its summary. What looks like a key or password is taken out first, but that's a guess, not a guarantee. With a model at home, or none, nothing extra leaves |
+| **Incognito** | Kept only in memory on the Mac, and no other model summarises it. Anthropic handles it like any other message. [Exactly what that means](docs/security.md#incognito) |
 | **Dictation** | Turned into text by Pebble's own service, as in every Pebble app |
 | **Allow** | Covers the one request shown, and never adds a rule. The menu opens on Deny |
 

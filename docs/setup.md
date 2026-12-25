@@ -42,8 +42,14 @@ In the Mac app, press **Sign In** and finish in the browser. This lets Haiku wri
 use your Claude plan. You can skip it: the watch then shows Claude's own recap, or how its message starts.
 [Other choices](summaries.md)
 
-New sessions run on the Mac, as Claude Code background sessions, and only in folders Claude Code already trusts. To open one on the Mac, run
-`claude agents`. The model and effort it starts with, and whether it asks before doing things, are in the app's settings on the phone.
+**New session** is at the top of the watch app. There you choose:
+
+- **Session:** Claude Code, which works in a folder that Claude Code already trusts, or a Claude chat, which just talks and can search the web.
+- **Model and effort.** Claude Code starts with Opus and a chat with Sonnet, unless you change that in the app's settings on the phone.
+- **Incognito:** the session [isn't saved on the Mac](security.md#incognito). To end it, open it, press select and choose **End and forget**.
+
+They run on the Mac. To open one there, run `claude agents`, unless it's incognito. Chats also show in the Claude app on your phone, under
+**Code**, if your account has Remote Control. Whether Claude Code asks before doing things is in the settings too.
 
 ## Open it when Claude needs you
 

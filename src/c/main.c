@@ -38,10 +38,13 @@ static void draw_mark(Layer *layer, GContext *ctx) {
   icon_draw(ctx, s_mark_icon, grect_center_point(&b), b.size.w / 2 - 1, failed ? GColorWhite : g_look.accent, failed ? ERROR_RED : g_look.back, 0);
 }
 
-// Two more rows than there are sessions.
-enum { NEW, USAGE, EXTRAS };
+// A new session, those there are, and usage.
+#define EXTRAS 2
+static bool is_new(int row) { return row == 0; }
+static bool is_usage(int row) { return row == s_sessions.count + 1; }
+static const char **session_at(int row) { return row > 0 && row <= s_sessions.count ? s_sessions.cell[row - 1] : NULL; }
 static uint16_t row_count(MenuLayer *menu, uint16_t section, void *context) { return s_sessions.count + EXTRAS; }
-static int16_t row_height(MenuLayer *menu, MenuIndex *index, void *context) { return index->row < s_sessions.count ? FIT(92, 80, 60) : FIT(72, 56, 42); }
+static int16_t row_height(MenuLayer *menu, MenuIndex *index, void *context) { return session_at(index->row) ? FIT(92, 80, 60) : FIT(72, 56, 42); }
 
 // A name too long for its row slides along while it's chosen, so all of it can be read. After a few times it rests, which
 // is kinder to the battery, until another row is chosen.
@@ -96,14 +99,14 @@ static void draw_name(GContext *ctx, const char *name, GRect box, bool lit) {
 
 static void draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *context) {
   GRect b = layer_get_bounds(cell);
-  int aside = menu_aside(index->row), extra = index->row - s_sessions.count;
-  if (extra >= 0) {
-    menu_words(ctx, cell, extra == NEW ? '+' : 'g', extra == NEW ? "New session" : "Usage",
-               extra == NEW ? s_sessions.count ? "" : "None are running" : FIT("Plan limits and tokens", "", ""), aside, 0);
+  int aside = menu_aside(index->row);
+  const char **s = session_at(index->row);
+  if (!s) {
+    if (is_new(index->row)) menu_words(ctx, cell, '+', "New session", s_sessions.count ? "" : "None are running", aside, 0);
+    else menu_words(ctx, cell, 'g', "Usage", FIT("Plan limits and tokens", "", ""), aside, 0);
     menu_line(ctx, cell);
     return;
   }
-  const char **s = s_sessions.cell[index->row];
   bool lit = menu_cell_layer_is_highlighted(cell);
   // Round rows away from the middle are cut short by the edge.
   int side = FIT(lit ? 26 : 46, 8, 6), width = b.size.w - 2 * side;
@@ -131,11 +134,10 @@ static void draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *c
 }
 
 static void on_select(MenuLayer *menu, MenuIndex *index, void *context) {
-  int extra = index->row - s_sessions.count;
-  if (extra == NEW) start_window_push();
-  else if (extra == USAGE) usage_window_push();
-  if (extra >= 0) return;
-  const char **s = s_sessions.cell[index->row];
+  const char **s = session_at(index->row);
+  if (is_new(index->row)) start_window_push();
+  else if (is_usage(index->row)) usage_window_push();
+  if (!s) return;
   if (!strcmp(s[1], "needs")) comm_request("ask", s[0], NULL);
   else session_window_push(s[0], s[2], s[1]);
 }
@@ -168,24 +170,24 @@ static void disappear(Window *window) {
 // Keeps the cursor on the same session when they change places, so select never opens another.
 static void show_sessions(const char *data) {
   static char chosen[ID_SIZE], name[128];
-  int row = menu_layer_get_selected_index(s_menu).row;
-  bool first = !s_sessions.count;
   static bool shown;
-  static int extra;  // Which of the last rows it was on, if it was.
-  extra = row - s_sessions.count;
-  snprintf(chosen, sizeof(chosen), "%s", row < s_sessions.count ? s_sessions.cell[row][0] : "");
-  snprintf(name, sizeof(name), "%s", row < s_sessions.count ? s_sessions.cell[row][2] : "");
+  int row = menu_layer_get_selected_index(s_menu).row, now;
+  bool usage = shown && is_usage(row), first = !shown;
+  const char **s = session_at(row);
+  snprintf(chosen, sizeof(chosen), "%s", s ? s[0] : "");
+  snprintf(name, sizeof(name), "%s", s ? s[2] : "");
   table_parse(&s_sessions, data);
   s_got = time(NULL);
   menu_layer_reload_data(s_menu);
-  int now = first ? 0 : extra >= 0 ? s_sessions.count + extra : -1;
+  // It opens on the newest session, with New session just above. If the chosen one has closed, on whatever is first now.
+  now = usage ? s_sessions.count + 1 : (first || chosen[0]) && s_sessions.count ? 1 : 0;
   for (int i = 0; i < s_sessions.count; i++) {
-    if (chosen[0] && !strcmp(s_sessions.cell[i][0], chosen)) now = i;
+    if (chosen[0] && !strcmp(s_sessions.cell[i][0], chosen)) now = i + 1;
   }
-  if (now < 0) now = 0;  // It has closed.
   menu_layer_set_selected_index(s_menu, MenuIndex(0, now), MenuRowAlignCenter, false);
   show_status(NULL, false);
-  if (s_front && now < s_sessions.count && strncmp(name, s_sessions.cell[now][2], sizeof(name) - 1)) slide_start();
+  s = session_at(now);
+  if (s_front && s && strncmp(name, s[2], sizeof(name) - 1)) slide_start();
   keep_moving();
   if (!shown) menu_enter(s_menu);
   shown = true;

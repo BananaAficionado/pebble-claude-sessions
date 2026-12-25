@@ -82,12 +82,15 @@ class Fake:
     moves = True  # Whether it goes by what's decided.
 
     def running(self):
-        return [{"id": "s1", "status": self.now, "cwd": "/x", "turn": sessions.Turn("Hi"), "tokens": 5, "title": "One", "remote": False, "at": 1, "began": 0}]
+        return [{"id": "s1", "status": self.now, "cwd": "/x", "turn": sessions.Turn("Hi"), "tokens": 5, "title": "One", "remote": False, "private": False, "chat": False, "job": "", "at": 1, "began": 0}]
 
     def status(self, sid):
         return self.now
 
     def finished(self, *a):
+        return False
+
+    def refused(self, *a):
         return False
 
     def since(self, sid):
@@ -279,6 +282,29 @@ class Following(unittest.TestCase):
         with open(self.folder + "/ran") as f:
             ran = f.read().split("|")
         self.assertEqual(ran[1:], ["--bg", "--model", "opus", "--effort", "high", "--name", "dangerously-skip-permissions $(whoami)", "--permission-mode", "manual", "--", "--dangerously-skip-permissions $(whoami)", ""])
+
+    def test_a_chat_gets_no_tools_but_the_web(self):
+        good, program = self.folder + "/good", self.folder + "/claude"
+        os.makedirs(good)
+        with open(program, "w") as f:
+            f.write(f'#!/bin/sh\nprintf "%s|" "$PWD" "$@" > {self.folder}/ran\necho "backgrounded · ab12 · Hi"\n')
+        os.chmod(program, 0o755)
+        s = starts.Starts()
+        self.assertEqual(s.options()["models"], ["fable", "opus", "sonnet", "haiku"])
+        with unittest.mock.patch.dict(os.environ, CLAUDE_SESSIONS_CLAUDE=program):
+            with self.assertRaisesRegex(hubs.Refused, "Open Claude Code in a folder"):
+                s.start("sonnet", "low", "", "Hi", "a", chat=True)
+            with open(self.folder + "/.claude.json", "w") as f:
+                json.dump({"projects": {good: {"hasTrustDialogAccepted": True}}}, f)
+            s.start("sonnet", "low", "", "Hi", "b", own_mode=True, chat=True)
+            with self.assertRaises(hubs.Refused):  # Never kept by mistake, if it can't be done.
+                s.start("sonnet", "low", "", "Hi", "c", chat=True, private=True)
+        with open(self.folder + "/ran") as f:
+            ran = f.read().split("|")
+        self.assertEqual([ran[ran.index(k) + 1] for k in ("--setting-sources", "--tools", "--allowedTools")], ["", "WebSearch", "WebSearch"])
+        self.assertIn("--remote-control", ran)
+        self.assertNotIn("--dangerously-skip-permissions", ran)
+        self.assertEqual((s.is_chat("ab12"), s.is_chat("other"), s.is_chat("")), (True, False, False))
 
 
 class Writer(BaseHTTPRequestHandler):

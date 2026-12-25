@@ -7,6 +7,7 @@ import time
 from .hub import Refused
 from .sessions import plain, shorten
 
+CHATTING = ["Tell me more", "Explain it simply", "Give me an example", "Are you sure?"]
 GENERAL = ["Continue", "Yes, go ahead", "No, stop there", "Give me a short status update"]
 BUSY = ("busy", "waiting")
 FULL = 3000  # Letters of Claude's message the watch can scroll through.
@@ -24,7 +25,7 @@ class Service:
     def _summary(self, s, state):
         """What a small model made of the turn, and whether that's still being written."""
         t = s["turn"]
-        if not self.summaries:
+        if not self.summaries or s["private"]:  # Incognito goes to no other model.
             return None, False
         if state in ("asks", "done"):
             self.summaries.forget(s["id"])
@@ -58,7 +59,8 @@ class Service:
         end = s["at"] if state in ("asks", "done") else time.time()
         return {"id": s["id"], "title": s["title"], "state": state, "line": shorten(line, 90), "at": s["at"], "remote": s["remote"],
                 "seconds": max(0, int(end - s["began"])) if s["began"] else 0, "running": state not in ("asks", "done"),
-                "canReply": self.hub.can_wake(s["id"]) or s["status"] in BUSY,
+                "canReply": s["private"] or self.hub.can_wake(s["id"]) or s["status"] in BUSY,
+                "private": s["private"], "chat": s["chat"] or bool(self.starts) and self.starts.is_chat(s["job"]),
                 "step": [step + 1 if step is not None else sum(x[1] == "completed" for x in t.steps), len(t.steps)]}
 
     def _look(self):
@@ -77,7 +79,7 @@ class Service:
         """What each session is doing, without having anything summarised for it."""
         with self.hub.changed:
             asked = {p.session for p in self.hub.pending.values() if p.output is None}
-        rows = [{"title": s["title"], "state": self._state(s, s["id"] in asked), "at": s["at"]} for s in self.sessions.running()]
+        rows = [{"title": "Incognito" if s["private"] else s["title"], "state": self._state(s, s["id"] in asked), "at": s["at"]} for s in self.sessions.running()]
         return sorted(rows, key=lambda r: (r["state"] != "needs", -r["at"]))
 
     def state(self, seen="", wait=0):
@@ -114,10 +116,11 @@ class Service:
         else:
             summary, by = "" if working else shorten(message, 240), "start"
         offers = [] if working else t.offers
+        general = CHATTING if row["chat"] else GENERAL
         window = self.hub.windows.get(sid)
         row.update(prompt=shorten(t.prompt, 160), activity=shorten(t.activity, 120) if working else "", steps=t.steps, wrote=sum(t.wrote.values()), by=by, coming=coming,
                    summary=summary, ask=t.ask, message=message[:FULL] if message != summary else "", cut=max(0, len(message) - FULL), offers=offers,
-                   general=[g for g in GENERAL if g not in offers], queued=waiting, tokens=s["tokens"], window=window or 0, asks=[a["id"] for a in asks])
+                   general=[g for g in general if g not in offers], queued=waiting, tokens=s["tokens"], window=window or 0, asks=[a["id"] for a in asks])
         return row
 
     def handle(self, r):
@@ -131,18 +134,22 @@ class Service:
         if op == "options" and self.starts:
             return self.starts.options()
         nonce = str(r.get("nonce") or "")
-        if op in ("reply", "decide", "answer", "start") and not nonce:
+        if op in ("reply", "decide", "answer", "start", "end") and not nonce:
             raise Refused("That request had no number.")
         if op == "reply":
             sid = str(r.get("id"))
             s = next((s for s in self.sessions.running() if s["id"] == sid), None)
             if not s:
                 raise Refused("That session has closed.")
+            if s["private"]:
+                return {"status": self.starts.incognito.reply(sid, r.get("text") or "", nonce)}
             return {"status": self.hub.reply(sid, r.get("text") or "", s["status"] in BUSY, nonce)}
         if op == "decide":
             return {"status": self.hub.decide(str(r.get("id")), r.get("allow"), nonce)}
         if op == "answer":
             return {"status": self.hub.answer(str(r.get("id")), r.get("number"), r.get("text") or "", nonce)}
         if op == "start" and self.starts:
-            return {"status": self.starts.start(r.get("model"), r.get("effort"), r.get("folder"), r.get("text") or "", nonce, r.get("ownMode") is True)}
+            return {"status": self.starts.start(r.get("model"), r.get("effort"), r.get("folder"), r.get("text") or "", nonce, r.get("ownMode") is True, r.get("chat") is True, r.get("private") is True)}
+        if op == "end" and self.starts and self.starts.incognito:
+            return {"status": self.starts.incognito.end(str(r.get("id")))}
         raise Refused("The bridge doesn't know how to do that. Is it up to date?")

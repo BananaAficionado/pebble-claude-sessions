@@ -26,6 +26,24 @@
 
 Nothing goes to the maker of this app. It has no accounts, analytics or server of its own.
 
+## Incognito
+
+An incognito session, started from the watch, leaves less behind:
+
+- Claude Code is told to save no transcript, prompt history, memory or copies of files, and the conversation is only in the Mac app's
+  memory. It's gone when you choose **End and forget**, after an hour without a message, or when the Mac app quits.
+- No other model sees it, so it has no written summary.
+- It isn't in the Claude app, and can't be reopened.
+
+What it doesn't change: your messages still go to Anthropic, under the same terms as the rest of your Claude account, and count towards your
+plan. Pebble still turns your voice into text. Files that Claude Code changes stay changed, and hooks or MCP servers you've added to Claude
+Code still run. It isn't the same thing as the Claude app's own incognito chats.
+
+## Chats
+
+A chat started from the watch can search the web, and nothing else: it can't run commands, open files or read your Claude Code
+instructions. Unless it's incognito, it's saved like any Claude Code session, and Remote Control shows it in the Claude app.
+
 ## Found a problem?
 
 Please report it [privately](https://github.com/BananaAficionado/pebble-claude-sessions/security/advisories/new), not in a public issue.

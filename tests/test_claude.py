@@ -99,11 +99,11 @@ class Claude:
     """Claude Code as the desktop app runs it: messages in and out as lines of JSON, and permission asked of the app."""
 
     def __init__(self, program, folder, model, bridge_home):
-        from claude_sessions import __main__ as commands
+        from claude_sessions import setup
         os.makedirs(f"{folder}/config")
         os.makedirs(f"{folder}/work")
         with open(f"{folder}/config/settings.json", "w") as f:
-            json.dump({"hooks": commands.hooks()}, f)
+            json.dump({"hooks": setup.hooks()}, f)
         env = {"HOME": folder, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": folder, "CLAUDE_CONFIG_DIR": f"{folder}/config", "ANTHROPIC_BASE_URL": model,
                "ANTHROPIC_API_KEY": "made-up", "CLAUDE_SESSIONS_HOME": bridge_home, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_AUTOUPDATER": "1"}
         self.lines, self.asked = [], []

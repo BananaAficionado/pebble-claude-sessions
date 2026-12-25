@@ -25,6 +25,7 @@ from . import setup
 from . import summaries as summing
 from .hook import home
 from .hub import Hub
+from .incognito import Incognito
 from .programs import claude_program, clean_environment, signed_in
 from .secure import Channel
 from .server import serve_hooks, serve_phone
@@ -42,7 +43,7 @@ class Bridge:
         self.config = setup.config()
         sessions = Sessions()
         self.hub = Hub(sessions)
-        self.service = Service(self.hub, sessions, Usage(), summing.Summaries(setup.Choice(), home(), self.hub.news), Starts())
+        self.service = Service(self.hub, sessions, Usage(), summing.Summaries(setup.Choice(), home(), self.hub.news), Starts(Incognito(sessions, self.hub)))
         self.channel = Channel(self.config["key"])
         self._listening = set()
 
