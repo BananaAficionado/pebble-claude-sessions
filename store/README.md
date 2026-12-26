@@ -13,6 +13,8 @@ For later versions, with `claude-sessions.pbw` from the latest release:
 
     pebble publish --pbw claude-sessions.pbw --non-interactive --no-gif-all-platforms --is-published --release-notes "…"
 
+If the pictures changed, add `--replace-screenshots --screenshots store/gabbro_[0-4]_* store/emery_[0-4]_* store/basalt_[0-4]_*`.
+
 To change only the text or icons: `pebble app-update --description "$(cat store/description.txt)"`
 
 | | Icons | Banner | Pictures, in order |

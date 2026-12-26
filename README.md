@@ -8,9 +8,9 @@
 
 [Get started](#get-started) · [Watch app](https://apps.repebble.com/a6b5101f816b40cfbd05c926) · [Downloads](https://github.com/BananaAficionado/pebble-claude-sessions/releases/latest) · [Help](https://github.com/BananaAficionado/pebble-claude-sessions/issues)
 
-<img src="docs/demo.gif" width="300" alt="A black Pebble Time 2. A list shows three Claude Code sessions, and one is opened to show its time, tokens and steps. Another session asks to run a command, and it's allowed. A third asks whether to commit, and the suggested answer is sent. Last, a new session is started by voice.">
+<img src="docs/demo.gif" width="300" alt="A black Pebble Time 2. A list shows three Claude Code sessions, and one is opened to show its time, tokens and steps. Another session asks to run a command, and it's allowed. A third asks whether to commit, and the suggested answer is sent. Last, a new Claude chat is started by voice.">
 
-<sub>A session's progress, a permission request, a suggested answer, and a new session by voice. Recorded in the Pebble emulator with made-up sessions.</sub>
+<sub>A session's progress, a permission request, a suggested answer, and a new chat by voice. Recorded in the Pebble emulator with made-up sessions.</sub>
 
 </div>
 
