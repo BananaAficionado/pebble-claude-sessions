@@ -115,13 +115,13 @@ function tell(cmd, seq, id, error, data) {
 // The first screen, and whatever is waiting for an answer.
 var last = null;       // What the bridge last said.
 var open = null;       // The session being read on the watch.
-var openShown = '';
+var openShown = '', repliesShown = '';
 var askShown = '';
 var following = false;
 
 function askRow(a) {
   return pack([[a.id, a.session, a.kind, clean(a.name, 40), clean(a.title, 400), clean(a.detail, 1500), String(a.hidden || 0),
-                String(a.number || 0), String(a.total || 0), a.many ? '1' : '0', a.helper ? '1' : '0',
+                String(a.number || 0), String(a.total || 0), a.many || a.easier ? '1' : '0', a.helper ? '1' : '0',
                 (a.options || []).map(function (o) { return clean(o.label, 80) + '\n' + clean(o.about, 80).replace(/\n/g, ' '); }).join(OPTION)]]);
 }
 
@@ -134,7 +134,7 @@ function showAsk(a, wanted) {
 
 function showSessions(now) {
   tell('sessions', 0, '', null, pack(now.sessions.slice(0, 14).map(function (s) {
-    return [s.id, s.state, clean(s.title, 90), clean((s.private ? 'Incognito · ' : s.chat ? 'Chat · ' : '') + s.line, 90).replace(/\n/g, ' '), ago(s.at), s.canReply ? '1' : '0',
+    return [s.id, s.state, clean(s.title, 90), clean((s.side ? 'Side chat · ' : s.private ? 'Incognito · ' : s.chat ? 'Chat · ' : '') + s.line, 90).replace(/\n/g, ' '), ago(s.at), s.canReply ? '1' : '0',
             s.step[1] && s.running ? s.step[0] + '/' + s.step[1] : '', String(s.seconds || 0), s.running ? '1' : '0'];
   })));
 }
@@ -202,6 +202,11 @@ function stepRows(steps) {
   });
 }
 
+// How much a session does before it asks. These are Claude Code's modes, by its names: what the watch calls each, and what it means.
+var MODES = { auto: ['Auto', 'A safety check decides'], acceptEdits: ['Accept edits', 'Asks before commands'], manual: ['Ask me', 'Before each step'],
+              own: ["Computer's choice", ''], plan: ['Plan'], dontAsk: ["Doesn't ask"], bypassPermissions: ['No checks'] };
+function modeName(mode) { return (MODES[mode] || [mode])[0]; }
+
 var againTimer = null;
 function showSession(id, quietly) {
   clearTimeout(againTimer);
@@ -229,15 +234,21 @@ function showSession(id, quietly) {
       pieces(clean(s.message, 3000), 450).slice(0, 7).forEach(function (p, i) { rows.push(['t', 'b', i ? '' : 'Full message', p, '']); });
       if (s.cut) rows.push(['t', '', '', '(' + count(s.cut) + ' more letters are on your computer.)', '']);
     }
-    if (s.private) add('h', 'Incognito', 'Kept only in memory, and gone when you end it or after an hour without a message.');
-    var data = pack(rows), replies = pack(s.offers.slice(0, 4).map(function (o) { return ['1', clean(o, 100)]; })
-      .concat(s.general.map(function (g) { return ['0', clean(g, 100)]; }))
+    if (s.mode) add('s', 'Permissions', modeName(s.mode) + (s.then ? '. ' + modeName(s.then) + ' once you next allow something.' : s.desktop ? '. Started in the Claude app, so change it there.' : ''));
+    if (s.side) add('b', 'Side chat', 'A copy of ' + clean(s.side, 60) + '. It can look things up but change nothing, and nothing here reaches that session. It goes when you end it, or after an hour without a message.');
+    else if (s.private) add('h', 'Incognito', 'Kept only in memory, and gone when you end it or after an hour without a message.');
+    var data = pack(rows), replies = pack((s.canReply ? s.offers.slice(0, 4) : []).map(function (o) { return ['1', clean(o, 100)]; })
+      .concat((s.canReply ? s.general : []).map(function (g) { return ['0', clean(g, 100)]; }))
+      .concat(s.canSide ? [['3']] : [])
+      .concat((s.modes || []).map(function (m) { return ['4', modeName(m), MODES[m][1], m, m === s.mode ? '1' : '0']; }))
       .concat(s.private ? [['2', 'End and forget']] : []));
     // The watch counts the seconds itself.
     var shown = JSON.stringify([rows[0].slice(0, 2), rows[0].slice(3, 4), rows[0].slice(5), rows.slice(1), replies]);
     if (quietly && shown === openShown) return;
     openShown = shown;
-    tell('replies', 0, id, null, replies);
+    // Only when they differ, as the watch may be showing them.
+    if (replies !== repliesShown) tell('replies', 0, id, null, replies);
+    repliesShown = replies;
     tell('session', 0, id, null, data);
   });
 }
@@ -245,7 +256,10 @@ function showSession(id, quietly) {
 // Starting a session. The choices begin at what the settings say, and the bridge knows what's usual.
 var MODEL_NAMES = { fable: 'Fable', opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' };
 var EFFORT_NAMES = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
-var choices = null;
+var choices = null, modes = [];
+
+// The setting for what a session may do. It used to be "ask" or "own".
+function modeSetting() { return settings().asks === 'ask' ? 'manual' : settings().asks || 'auto'; }
 
 // What each kind of session starts with, until the settings say otherwise.
 var FIRST_MODEL = { model: 'opus', chatModel: 'sonnet' };
@@ -272,9 +286,13 @@ function showChoices(seq) {
     if (!o.folders.length) return tell('new', seq, '', 'No trusted folders. Open Claude Code in one on your computer first.');
     choices = o;
     var at = startingPoint(o, settings(), stored('started', {}));
-    var rows = [[String(at.model), String(at.folder), String(at.chatModel), kinds ? '1' : '0']];
+    var how = modeSetting(), before = stored('started', {}).mode;
+    modes = (how === 'own' ? ['own'] : []).concat(o.modes || []);
+    var mode = Math.max(0, modes.indexOf(how === 'last' ? before || 'auto' : how));
+    var rows = [[String(at.model), String(at.folder), String(at.chatModel), kinds ? '1' : '0', String(mode)]];
     o.models.forEach(function (m) { rows.push(['m', MODEL_NAMES[m] || m, String(o.efforts.indexOf(at.efforts[m]))]); });
     o.efforts.forEach(function (e) { rows.push(['e', EFFORT_NAMES[e] || e, '']); });
+    if (o.modes) modes.forEach(function (m) { rows.push(['p', modeName(m), '']); });
     o.folders.forEach(function (f) { rows.push(['f', clean(f.name, 40), '']); });
     tell('new', seq, '', null, pack(rows));
   });
@@ -283,16 +301,16 @@ function showChoices(seq) {
 function startSession(seq, text) {
   var parts = text.split(FIELD), o = choices;
   var model = o && o.models[parts[0]], effort = o && o.efforts[parts[1]], folder = o && o.folders[parts[2]];
-  var chat = parts[3] === '1', incognito = parts[4] === '1';
+  var chat = parts[3] === '1', incognito = parts[4] === '1', mode = modes[parts[5]] || modeSetting();
   if (!model || !effort || !folder) return tell('result', seq, '', 'Go back and choose again');
-  act(seq, '', { op: 'start', chat: chat, private: incognito, model: model, effort: effort, folder: chat ? '' : folder.path, text: parts.slice(5).join(' '),
-                 ownMode: settings().asks === 'own' }, 60000, function () {
+  act(seq, '', { op: 'start', chat: chat, private: incognito, model: model, effort: effort, folder: chat ? '' : folder.path, text: parts.slice(6).join(' '),
+                 mode: mode, ownMode: mode === 'own' }, 60000, function () {
     if (incognito) return;  // Not even its choices are remembered.
     var before = stored('started', {});
     before.efforts = before.efforts || {};
     before.efforts[model] = effort;
     before[chat ? 'chatModel' : 'model'] = model;
-    if (!chat) before.folder = folder.path;
+    if (!chat) { before.folder = folder.path; before.mode = mode; }
     localStorage.setItem('started', JSON.stringify(before));
   });
 }
@@ -311,7 +329,7 @@ function act(seq, id, body, timeout, done) {
     request(copy, timeout || 20000, function (error, r) {
       if (error === UNREACHABLE && ++tries < 3) return setTimeout(attempt, 1000);
       if (!error && done) done();
-      tell('result', seq, id, error, error ? '' : r.status);
+      tell('result', seq, error ? id : r.id || id, error, error ? '' : r.status);
     });
   })();
 }
@@ -322,7 +340,7 @@ var commands = {
     if (last) { showSessions(last); askShown = ''; showAsk(last.asks[0]); }
     follow();
   },
-  session: function (seq, id) { open = id; openShown = ''; showSession(id); },
+  session: function (seq, id) { open = id; openShown = repliesShown = ''; showSession(id); },
   close: function () { open = null; clearTimeout(againTimer); },
   'new': showChoices,
   start: function (seq, id, text) { startSession(seq, text); },
@@ -356,7 +374,10 @@ var commands = {
   reply: function (seq, id, text) { act(seq, id, { op: 'reply', id: id, text: text }); },
   decide: function (seq, id, text) {
     if (text === 'allow' || text === 'deny') act(seq, id, { op: 'decide', id: id, allow: text === 'allow' });
+    else if (text === 'auto') act(seq, id, { op: 'decide', id: id, allow: true, mode: 'auto' });
   },
+  mode: function (seq, id, text) { act(seq, id, { op: 'mode', id: id, mode: text }, 0, function () { if (open === id) showSession(id, true); }); },
+  side: function (seq, id, text) { act(seq, id, { op: 'side', id: id, text: text }, 60000); },
   answer: function (seq, id, text) {
     var at = text.indexOf(FIELD);
     act(seq, id, { op: 'answer', id: id, number: parseInt(text.slice(0, at), 10), text: text.slice(at + 1) });
@@ -376,7 +397,7 @@ Pebble.addEventListener('ready', function () {
 
 Pebble.addEventListener('configmessage', function (e) {
   var m = e.data || {};
-  if (m.type === 'load') return e.respond({ url: settings().url, paired: isPaired(), dark: !!settings().dark, model: settings().model || FIRST_MODEL.model, chatModel: settings().chatModel || FIRST_MODEL.chatModel, effort: settings().effort || 'usual', asks: settings().asks || 'ask' });
+  if (m.type === 'load') return e.respond({ url: settings().url, paired: isPaired(), dark: !!settings().dark, model: settings().model || FIRST_MODEL.model, chatModel: settings().chatModel || FIRST_MODEL.chatModel, effort: settings().effort || 'usual', asks: modeSetting() });
   if (m.type === 'dark') {
     save({ dark: !!m.on });
     sendLook();
@@ -388,7 +409,7 @@ Pebble.addEventListener('configmessage', function (e) {
       if (/^(usual|last|computer|fable|opus|sonnet|haiku)$/.test(m[k])) given[k] = m[k];
     });
     if (/^(usual|last|computer|low|medium|high|xhigh|max)$/.test(m.effort)) given.effort = m.effort;
-    if (/^(ask|own)$/.test(m.asks)) given.asks = m.asks;
+    if (/^(auto|acceptEdits|manual|last|own)$/.test(m.asks)) given.asks = m.asks;
     save(given);
     return e.respond({});
   }

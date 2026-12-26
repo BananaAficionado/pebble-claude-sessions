@@ -55,10 +55,12 @@
     <option value="usual">What I use most with that model</option><option value="last">What I last picked on the watch</option><option value="computer">Claude Code’s default on the computer</option>
     <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option><option value="max">Max</option>
   </select>
-  <label for="asks">Before Claude does something</label>
+  <label for="asks">Permissions for Claude Code</label>
   <select id="asks" disabled>
-    <option value="ask">Ask me, on the watch too</option><option value="own">Leave it to Claude Code’s own settings</option>
+    <option value="auto">Auto: a safety check decides</option><option value="acceptEdits">Accept edits: ask me before commands</option><option value="manual">Ask me before edits and commands</option>
+    <option value="last">The last one I picked on the watch</option><option value="own">Leave it to Claude Code’s own settings</option>
   </select>
+  <p class="dim"><b>Auto</b> is what Claude Code itself starts with. Claude works without stopping to ask, while a second model checks each step and blocks what looks risky. It can miss things, so choose another for work you’d want to check. You can change it for a session at any time on the watch, under Permissions.</p>
   <p class="dim"><b>Claude Code</b> works in a folder on your computer that it already trusts. A <b>Claude chat</b> just talks, and can search the web. Chats also show in the Claude app on your phone, under Code, if Remote Control is on for your account. They can’t join its ordinary chats, as Claude doesn’t let other apps do that.</p>
   <p class="dim">Either can be <b>Incognito</b>: your computer doesn’t save the conversation, and it goes to no other model for a summary. Anthropic still handles it as it does any message. Files that Claude Code changes stay changed.</p>
 </section>

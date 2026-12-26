@@ -40,11 +40,14 @@ Then, if you like:
 - **Shows every session** running on the Mac: whether it's working, waiting for you or done, for how long, and at which step.
 - **Follows one closely.** Time, tokens, how full the context is, a checklist of its steps, what it's doing right now, a short
   summary, and Claude's full message.
-- **Answers permission requests.** Read exactly what Claude wants to do, then Deny or Allow once. The request on the Mac stays open
+- **Answers permission requests.** Read exactly what Claude wants to do, then Deny, Allow once, or allow it and go on in Auto. The request on the Mac stays open
   too, and the first answer counts.
 - **Replies.** Pick one of the answers Claude offers, or dictate your own. Claude's multiple-choice questions work too.
 - **Starts new sessions** from your voice: Claude Code in a folder of yours, or a Claude chat that just talks and can search the web. Choose
   the model and effort, or leave them at Opus for Claude Code and Sonnet for a chat.
+- **Asks as much as you like.** A new Claude Code session starts in Auto, where a safety check decides instead of you. Choose Accept edits or
+  Ask me instead, for each session or for all, and change it [while it runs](docs/setup.md#how-much-claude-asks).
+- **Opens a side chat** about a session, even while it's busy. It knows what was said, and adds nothing to the session.
 - **Goes incognito** when you want. That session isn't saved on the Mac, and is forgotten when you end it.
 - **Shows your usage.** Plan limits, and tokens over the last 5 hours and 7 days.
 - **Works by touch or buttons**, in light or dark.
@@ -86,6 +89,7 @@ What it can't do:
   through Claude Code on the Mac, and show in the Claude app under **Code**, if your account has Remote Control.
 - **Some requests** still need an answer at the Mac, when Claude Code's own safety checks insist. The watch says so. In
   an incognito session, those are refused.
+- **Sessions started in the Claude app** keep their permissions: only that app can change them.
 - **Plan limits** are only as fresh as the watch says: they're what the Claude app last noted. Token counts are for this Mac.
 - **An idle background session** may be stopped after about an hour, and then can't be woken from the watch.
 
@@ -99,6 +103,7 @@ What it can't do:
 | **Incognito** | Kept only in memory on the Mac, and no other model summarises it. Anthropic handles it like any other message. [Exactly what that means](docs/security.md#incognito) |
 | **Dictation** | Turned into text by Pebble's own service, as in every Pebble app |
 | **Allow** | Covers the one request shown, and never adds a rule. The menu opens on Deny |
+| **Auto** | Claude works without asking. A second model checks each step first, and can miss things. [More](docs/security.md#how-much-claude-asks) |
 
 [More about privacy and security](docs/security.md)
 

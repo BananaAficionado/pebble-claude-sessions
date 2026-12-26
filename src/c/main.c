@@ -228,7 +228,7 @@ static void on_message(const char *cmd, uint32_t seq, const char *id, const char
   } else if (!strcmp(cmd, "usage")) {
     usage_window_data(data, error);
   } else if (!strcmp(cmd, "result")) {
-    send_window_result(seq, data, error);
+    send_window_result(seq, id, data, error);
   } else if (!strcmp(cmd, "buzz")) {
     vibes_short_pulse();
   }

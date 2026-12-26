@@ -46,10 +46,36 @@ use your Claude plan. You can skip it: the watch then shows Claude's own recap, 
 
 - **Session:** Claude Code, which works in a folder that Claude Code already trusts, or a Claude chat, which just talks and can search the web.
 - **Model and effort.** Claude Code starts with Opus and a chat with Sonnet, unless you change that in the app's settings on the phone.
+- **Permissions**, for Claude Code: [how much it asks](#how-much-claude-asks). It starts with Auto.
 - **Incognito:** the session [isn't saved on the Mac](security.md#incognito). To end it, open it, press select and choose **End and forget**.
 
 They run on the Mac. To open one there, run `claude agents`, unless it's incognito. Chats also show in the Claude app on your phone, under
-**Code**, if your account has Remote Control. Whether Claude Code asks before doing things is in the settings too.
+**Code**, if your account has Remote Control.
+
+### How much Claude asks
+
+| On the watch | Claude Code's name | What happens |
+|---|---|---|
+| **Auto** | `auto` | Claude works without asking you. A second model checks each step, and blocks what looks risky |
+| **Accept edits** | `acceptEdits` | It changes files in its folder without asking, and asks before most commands |
+| **Ask me** | `manual` | It asks before every edit and most commands |
+
+Auto is also what Claude Code itself starts with. Choose another for all new sessions in the app's settings on the phone, or for one session
+when you start it. For a session that's running:
+
+- **When it asks for something**, choose **Allow, then auto**.
+- **At any other time**, open it, press select and choose **Permissions**. Asking more starts with the next thing Claude does. Asking less starts
+  when you next allow something, as Claude Code takes the change only together with a yes.
+
+Sessions you started in the Claude app can only be changed there. Those you started in a terminal, or from the watch before version 0.3.0, can
+be made to ask less from the watch, but not more.
+
+### Side chats
+
+To ask about a session without adding to it, open it, press select and choose **Side chat**. It gets a copy of the conversation so far, even
+while the session is working. It can read files and search the web, and can't change anything. It isn't saved: end it with **End and forget**,
+or it goes after an hour without a message. Its first message sends the whole conversation again, so one about a long session uses more of
+your plan. An incognito session can't have one.
 
 ## Open it when Claude needs you
 

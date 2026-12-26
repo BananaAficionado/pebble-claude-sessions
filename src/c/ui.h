@@ -81,10 +81,13 @@ void start_window_remove(void);
 void usage_window_push(void);
 void usage_window_data(const char *data, const char *error);
 
-// Ways to answer: `rows` of (1 for Claude's own suggestion, text), with Dictate after the suggestions.
-void reply_menu_push(const char *id, const char *to, Table *rows);
+// Ways to answer, and what else can be done with a session: `rows` are the phone's "replies". `can` says if it can be replied to.
+void reply_menu_push(const char *id, const char *to, Table *rows, bool can);
 void reply_menu_reload(void);
 void reply_menu_remove(void);
+// How much it asks: `count` of those rows, from the first.
+void mode_menu_push(const char *id, const Table *rows, int first, int count);
+void mode_menu_remove(void);
 // Starts listening. The words go to `done` unless there were none.
 void dictate(void (*done)(const char *text));
 void dictate_stop(void);
@@ -92,5 +95,5 @@ void dictate_stop(void);
 // Sends something, and shows how that went. With `confirm`, shows the words and waits for select first.
 // `cmd` picks its colour and what it says. It grows out of `from_y`, the middle of the row that was chosen.
 void send_window_push(const char *cmd, const char *id, const char *text, const char *shown, const char *to, bool confirm, int from_y);
-void send_window_result(uint32_t seq, const char *data, const char *error);
+void send_window_result(uint32_t seq, const char *id, const char *data, const char *error);
 bool send_window_open(void);

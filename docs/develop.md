@@ -39,6 +39,10 @@ Two hooks do it. `PermissionRequest` carries permission and questions, and `Stop
 Mac stays open too, and the first answer wins. Claude Code's grey suggested prompt isn't stored anywhere, so the suggestions on the watch are
 the answers Claude itself offers with a question.
 
+A session's permission mode can only be changed along with a yes, through `updatedPermissions` in that same answer. To make one ask more, sessions
+started from the watch have a third hook, `PreToolUse`, in their own `--settings`. `modes.py` explains it. A side chat is `claude -p --resume … --fork-session
+--no-session-persistence`, and lives in `incognito.py` with the others that aren't saved.
+
 ## Tests
 
     bridge/.venv/bin/python -m unittest discover -s tests -p 'test_bridge.py'
@@ -47,8 +51,9 @@ the answers Claude itself offers with a question.
     python3 desktop/try_it.py "desktop/target/release/bundle/macos/Claude Sessions.app/Contents/MacOS/claude-sessions"
     bridge/.venv/bin/python tests/test_claude.py /path/to/claude    # real Claude Code with a stand-in model, free
     bridge/.venv/bin/python tests/test_chats.py /path/to/claude     # the same, for chats and incognito
+    bridge/.venv/bin/python tests/test_modes.py /path/to/claude     # the same, for permissions and side chats
 
-GitHub runs all but the last two for every push, and builds both apps. It also lets the Mac app take over from a real terminal install
+GitHub runs all but the last three for every push, and builds both apps. It also lets the Mac app take over from a real terminal install
 (`desktop/take_over.py`), which only runs there, as it changes the account's own settings.
 
 ## Pictures

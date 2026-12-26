@@ -6,6 +6,8 @@ WHAT IT DOES
 - Shows every Claude Code session on your Mac: working, waiting for you, or done.
 - Follows one closely: time, tokens, context, steps, a short summary and the full message.
 - Permission requests: read exactly what Claude wants to do, then Deny or Allow once.
+- Permissions: let a session work on its own in Auto, or have it ask you first. Change it at any time.
+- Side chats: ask about a session, even while it's busy, without adding to it.
 - Replies: pick one of the answers Claude offers, or dictate your own.
 - New sessions by voice: Claude Code, or a chat that can search the web. You choose the model and effort.
 - Incognito sessions, which your Mac doesn't save.

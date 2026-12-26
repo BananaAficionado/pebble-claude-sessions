@@ -13,8 +13,7 @@
   each answer counts once.
 - **Allow** covers the one request shown, and never adds a rule. The menu opens on Deny. If a request is too long for the watch, it says
   how much is missing.
-- Sessions started from the watch ask before doing things, unless you choose otherwise in the app's settings, and only run in folders
-  Claude Code already trusts.
+- Sessions started from the watch only run in folders Claude Code already trusts. Nothing on the watch can turn Claude Code's checks off.
 - The pairing key is in a file only your Mac account can read. The app's window never
   receives it. API keys you enter are kept in the Mac's Keychain.
 
@@ -25,6 +24,22 @@
 - **To Pebble:** what you dictate, as in every Pebble app.
 
 Nothing goes to the maker of this app. It has no accounts, analytics or server of its own.
+
+## How much Claude asks
+
+New Claude Code sessions start in Auto, as they do in Claude Code itself. Claude then runs commands and changes files without asking you. A
+second model checks each step first and blocks what looks risky, but it can miss things. If you'd rather see each step, choose **Ask me** in
+the app's settings on the phone. Up to version 0.2.0 that was the default.
+
+Anyone who has your paired watch, or the pairing code, can change this as you can.
+
+A session started from the watch runs a small check on your Mac before each tool. It does nothing until you choose to be asked more, and then
+makes Claude ask from its next step.
+
+## Side chats
+
+A side chat is a copy of a session, kept only in memory as an incognito one is. It can read files and search the web, but has no tools to change
+anything. The session it's about keeps its own transcript as it was, and never hears of it.
 
 ## Incognito
 

@@ -17,22 +17,24 @@ static bool is_question(void) { return !strcmp(field(2), "question"); }
 
 // Allow or deny. It opens on Deny, so that pressing select twice by accident allows nothing.
 
-static uint16_t choice_rows(MenuLayer *menu, uint16_t section, void *context) { return 2; }
+static bool can_auto(void) { return field(9)[0] == '1'; }  // Allow this, and have it ask less from then on.
+static uint16_t choice_rows(MenuLayer *menu, uint16_t section, void *context) { return can_auto() ? 3 : 2; }
 static int16_t choice_height(MenuLayer *menu, MenuIndex *index, void *context) { return FIT(72, 72, 58); }
 static int16_t choice_heading(MenuLayer *menu, uint16_t section, void *context) { return HEADING; }
 static void choice_heading_draw(GContext *ctx, const Layer *cell, uint16_t section, void *context) { menu_heading(ctx, cell, 's', "Let Claude do it?"); }
 static void choice_draw(GContext *ctx, const Layer *cell, MenuIndex *index, void *context) {
-  menu_words(ctx, cell, index->row ? 'V' : 'X', index->row ? "Allow once" : "Deny", index->row ? "Only this request" : "Claude is told no", menu_aside(index->row), 0);
+  static const char *const names[] = {"Deny", "Allow once", "Allow, then auto"}, *const abouts[] = {"Claude is told no", "Only this request", "It asks far less after"};
+  menu_words(ctx, cell, index->row ? 'V' : 'X', names[index->row], abouts[index->row], menu_aside(index->row), 0);
   menu_line(ctx, cell);
 }
 
 static void choice_select(MenuLayer *menu, MenuIndex *index, void *context) {
-  bool allow = index->row == 1;
-  send_window_push("decide", s_id, allow ? "allow" : "deny", allow ? "Allowing" : "Denying", field(3), false, menu_chosen_y(menu, choice_rows, choice_height, choice_heading));
+  static const char *const answers[] = {"deny", "allow", "auto"};
+  send_window_push("decide", s_id, answers[index->row], index->row ? "Allowing" : "Denying", field(3), false, menu_chosen_y(menu, choice_rows, choice_height, choice_heading));
 }
 
 static void choice_color(bool allow) { menu_look(s_choices, allow ? YES_GREEN : ERROR_RED, GColorWhite); }
-static void choice_will_change(MenuLayer *menu, MenuIndex *now, MenuIndex before, void *context) { choice_color(now->row == 1); }
+static void choice_will_change(MenuLayer *menu, MenuIndex *now, MenuIndex before, void *context) { choice_color(now->row > 0); }
 
 static void choice_load(Window *window) {
   Layer *root = window_get_root_layer(window);

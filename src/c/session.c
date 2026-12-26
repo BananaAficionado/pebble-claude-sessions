@@ -7,9 +7,11 @@ static char s_id[ID_SIZE], s_title[128], s_state[12];
 
 static bool needs(void) { return !strcmp(s_state, "needs"); }
 
+static bool can(void) { return s_data.cell[0][3][0] == '1'; }
+
 static void on_select(void) {
   if (needs()) comm_request("ask", s_id, NULL);
-  else if (s_data.count && s_data.cell[0][3][0] == '1') reply_menu_push(s_id, s_title, &s_replies);
+  else if (s_data.count && (can() || s_replies.count)) reply_menu_push(s_id, s_title, &s_replies, can());
 }
 
 static void load(Window *window) {
@@ -67,7 +69,7 @@ void session_window_data(const char *id, const char *data, const char *error) {
   if (running) snprintf(subtitle, sizeof(subtitle), "%s", state_name(s_state));
   else snprintf(subtitle, sizeof(subtitle), "%s · %s", state_name(s_state), head[2]);
   reader_meter(s_reader, atoi(head[4]), running, head[6], head[7]);
-  reader_show(s_reader, s_title, subtitle, state_icon(s_state), state_color(s_state), sections, count, needs() || head[3][0] == '1', first);
+  reader_show(s_reader, s_title, subtitle, state_icon(s_state), state_color(s_state), sections, count, needs() || can() || s_replies.count, first);
 }
 
 bool session_window_open(void) { return s_window; }

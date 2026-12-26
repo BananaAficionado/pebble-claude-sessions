@@ -3,7 +3,7 @@
 // A new session: what to do, whether it's Claude Code or a chat, and what to do it with. Select steps through the choices.
 
 #define MOST 8
-enum { SAY, KIND, MODEL, EFFORT, PRIVATE, FOLDER, ROWS };  // Folder is last, as a chat has none.
+enum { SAY, KIND, MODEL, EFFORT, MODE, PRIVATE, FOLDER, ROWS };
 enum { CODE, CHAT };
 
 typedef struct {
@@ -26,9 +26,22 @@ static int s_slide = 1000;
 static bool s_sliding[ROWS];
 static const char *s_before[ROWS];
 
-static uint16_t row_count(MenuLayer *menu, uint16_t section, void *context) { return (s_choice[KIND].at == CHAT ? FOLDER : ROWS) - (s_kinds ? 0 : 2); }
-// The choice in a row, without the two an older bridge can't offer.
-static int what(int row) { return s_kinds || row == SAY ? row : row < 3 ? row + 1 : FOLDER; }
+// A chat has no folder and nothing to ask about, and an older bridge can't offer everything.
+static bool offered(int choice) {
+  bool chat = s_choice[KIND].at == CHAT;
+  return choice == KIND || choice == PRIVATE ? s_kinds : choice == MODE ? !chat && s_choice[MODE].count : choice == FOLDER ? !chat : true;
+}
+static uint16_t row_count(MenuLayer *menu, uint16_t section, void *context) {
+  int n = 0;
+  for (int i = 0; i < ROWS; i++) n += offered(i);
+  return n;
+}
+// The choice in a row.
+static int what(int row) {
+  int i = 0;
+  while (i < ROWS - 1 && (!offered(i) || row-- > 0)) i++;
+  return i;
+}
 static int16_t row_height(MenuLayer *menu, MenuIndex *index, void *context) { return index->row == SAY ? FIT(76, 60, 46) : FIT(76, 62, 46); }
 static int16_t heading_height(MenuLayer *menu, uint16_t section, void *context) { return HEADING; }
 static void draw_heading(GContext *ctx, const Layer *cell, uint16_t section, void *context) { menu_heading(ctx, cell, '+', "New session"); }
@@ -45,8 +58,8 @@ static void draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *c
   Choice *c = &s_choice[row];
   GColor color = lit ? g_look.on_accent : g_look.fore, dim = lit ? g_look.on_accent : g_look.accent, back = lit ? g_look.accent : g_look.back;
   // What it is.
-  static const char icons[] = {0, 0, 'M', 'g', 'h', 'f'};
-  static const char *const names[] = {"", "Session", "Model", "Effort", "Incognito", "Folder"};
+  static const char icons[] = {0, 0, 'M', 'g', 's', 'h', 'f'};
+  static const char *const names[] = {"", "Session", "Model", "Effort", "Permissions", "Incognito", "Folder"};
   GFont small = fonts_get_system_font(FONT_SMALL_BOLD), big = fonts_get_system_font(FONT_BODY_BOLD);
   int side = FIT(36, 8, 6), r = FIT(7, 7, 5), y = FIT(4, 2, 0);
   GSize size = graphics_text_layout_get_content_size(names[row], small, GRect(0, 0, 100, 24), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
@@ -97,7 +110,7 @@ static void start(const char *text) {
   static char all[700], with[48];
   bool chat = s_choice[KIND].at == CHAT, private = s_choice[PRIVATE].at;
   Choice *c = s_choice;
-  snprintf(all, sizeof(all), "%d\x1f%d\x1f%d\x1f%d\x1f%d\x1f%s", c[MODEL].at, c[EFFORT].at, c[FOLDER].at, chat, private, text);
+  snprintf(all, sizeof(all), "%d\x1f%d\x1f%d\x1f%d\x1f%d\x1f%d\x1f%s", c[MODEL].at, c[EFFORT].at, c[FOLDER].at, chat, private, c[MODE].at, text);
   if (private || chat) snprintf(with, sizeof(with), "%s · %s", private ? "Incognito" : "Chat", c[MODEL].name[c[MODEL].at]);
   else snprintf(with, sizeof(with), "%s · %s", c[MODEL].name[c[MODEL].at], c[EFFORT].name[c[EFFORT].at]);
   send_window_push("start", "", all, text, with, true, menu_chosen_y(s_menu, row_count, row_height, heading_height));
@@ -139,7 +152,7 @@ void start_window_data(const char *data, const char *error) {
   memset(s_choice, 0, sizeof(s_choice));
   for (int i = 1; i < s_data.count; i++) {
     const char **c = s_data.cell[i];
-    Choice *to = &s_choice[c[0][0] == 'm' ? MODEL : c[0][0] == 'e' ? EFFORT : FOLDER];
+    Choice *to = &s_choice[c[0][0] == 'm' ? MODEL : c[0][0] == 'e' ? EFFORT : c[0][0] == 'p' ? MODE : FOLDER];
     if (to->count == MOST) continue;
     if (c[0][0] == 'm') s_effort[to->count] = atoi(c[2]);
     to->name[to->count++] = c[1];
@@ -155,7 +168,8 @@ void start_window_data(const char *data, const char *error) {
   s_choice[KIND] = (Choice){.name = {"Claude Code", "Claude chat"}, .count = 2};
   s_choice[PRIVATE] = (Choice){.name = {"Off", "On"}, .count = 2};
   s_kinds = s_data.cell[0][3][0] == '1';
-  int folder = atoi(s_data.cell[0][1]);
+  int folder = atoi(s_data.cell[0][1]), mode = atoi(s_data.cell[0][4]);
+  if (mode > 0 && mode < s_choice[MODE].count) s_choice[MODE].at = mode;
   for (int i = 0; i < 2; i++) {
     int model = atoi(s_data.cell[0][i * 2]);
     s_model[i] = model > 0 && model < s_choice[MODEL].count ? model : 0;

@@ -42,6 +42,9 @@ answers.state = ok({ mark: 'a', sessions: [{ id: 's1', state: 'needs', title: 'O
 var out = watch('state');
 assert.deepStrictEqual(rows(out[0]), [['s1', 'needs', 'One', 'Incognito · Run a command', '5m', '1', '2/5', '65', '1']]);
 assert.deepStrictEqual(rows(out[1])[0].slice(0, 7), ['r1', 's1', 'permission', 'One', 'Run a command', 'rm x', '12']);
+assert.strictEqual(rows(out[1])[0][9], '0');
+answers.state.body.asks[0].easier = true;
+answers.state.body.sessions[0].side = 'Two';
 
 // Only the two exact words decide anything, and each decision keeps its number.
 answers.decide = ok({ status: 'done' });
@@ -49,6 +52,8 @@ watch('decide', 'r1', 'allow', 77);
 assert.deepStrictEqual(asked, [{ op: 'decide', id: 'r1', allow: true, nonce: 'watch-77' }]);
 watch('decide', 'r1', 'deny');
 assert.strictEqual(asked[0].allow, false);
+watch('decide', 'r1', 'auto', 78);
+assert.deepStrictEqual(asked, [{ op: 'decide', id: 'r1', allow: true, mode: 'auto', nonce: 'watch-78' }]);
 watch('decide', 'r1', '');
 assert.strictEqual(asked.length, 0);
 watch('constructor');  // Not a command.
@@ -69,6 +74,25 @@ assert.deepStrictEqual(said.slice(1, 6), [['t', '?', 'Claude asks', 'Commit it?'
 assert.ok(said.length <= 28 && Buffer.byteLength(out[1].DATA) <= 6000);
 watch('close');
 
+// How much it asks, and side chats. One that can't be replied to yet still has these.
+Object.assign(session, { canReply: false, mode: 'manual', then: 'auto', modes: ['auto', 'manual'], canSide: true });
+out = watch('session', 's1');
+assert.deepStrictEqual(rows(out[0]), [['3'], ['4', 'Auto', 'A safety check decides', 'auto', '0'], ['4', 'Ask me', 'Before each step', 'manual', '1']]);
+assert.ok(rows(out[1]).some(function (r) { return r[2] === 'Permissions' && r[3] === 'Ask me. Auto once you next allow something.'; }));
+answers.mode = ok({ status: 'next' });
+session.wrote += 5000;
+out = watch('mode', 's1', 'auto', 90);
+assert.deepStrictEqual(asked[0], { op: 'mode', id: 's1', mode: 'auto', nonce: 'watch-90' });
+assert.deepStrictEqual(out.map(function (m) { return m.CMD; }).sort(), ['result', 'session']);  // The same ways to reply aren't sent again.
+answers.side = ok({ status: 'started', id: 'new1' });
+out = watch('side', 's1', 'What is this?', 91);
+assert.deepStrictEqual([asked[0], out[0].ID, out[0].DATA], [{ op: 'side', id: 's1', text: 'What is this?', nonce: 'watch-91' }, 'new1', 'started']);
+Object.assign(session, { mode: '', then: '', modes: [], canSide: false, private: true, side: 'Two' });
+out = watch('session', 's1');
+assert.deepStrictEqual(rows(out[0]), [['2', 'End and forget']]);
+assert.ok(rows(out[1]).some(function (r) { return r[2] === 'Side chat' && /^A copy of Two/.test(r[3]); }) && !/Incognito/.test(out[1].DATA));
+watch('close');
+
 // A long list keeps the step being worked on in sight.
 var many = [];
 for (var i = 0; i < 30; i++) many.push(['Step ' + i, i < 20 ? 'completed' : i === 20 ? 'in_progress' : 'pending']);
@@ -84,33 +108,43 @@ assert.deepStrictEqual(said.slice(0, 3), [['t', 't', '5-hour limit', 'Not known'
 // New sessions begin at what's usual, until a setting or an earlier choice says otherwise.
 answers.options = ok({ models: ['opus', 'sonnet'], efforts: ['low', 'medium', 'high'], folders: [{ path: '/a', name: 'a' }, { path: '/b', name: 'b' }],
                        usual: { model: 'opus', effort: { opus: 'high', sonnet: 'medium' } }, computer: { model: 'sonnet', effort: '' } });
-assert.deepStrictEqual(rows(watch('new')[0]).slice(0, 3), [['0', '0', '1', '0'], ['m', 'Opus', '2'], ['m', 'Sonnet', '1']]);
-answers.options.body = Object.assign({ kinds: ['code', 'chat'], private: true }, answers.options.body);
+assert.deepStrictEqual(rows(watch('new')[0]).slice(0, 3), [['0', '0', '1', '0', '0'], ['m', 'Opus', '2'], ['m', 'Sonnet', '1']]);
+answers.options.body = Object.assign({ kinds: ['code', 'chat'], modes: ['auto', 'acceptEdits', 'manual'], private: true }, answers.options.body);
 answers.start = ok({ status: 'started' });
-out = watch('start', '', '1\x1f0\x1f1\x1f0\x1f0\x1fTidy the notes', 80);
-assert.deepStrictEqual(asked, [{ op: 'start', chat: false, private: false, model: 'sonnet', effort: 'low', folder: '/b', text: 'Tidy the notes', ownMode: false, nonce: 'watch-80' }]);
+watch('new');
+out = watch('start', '', '1\x1f0\x1f1\x1f0\x1f0\x1f2\x1fTidy the notes', 80);
+assert.deepStrictEqual(asked, [{ op: 'start', chat: false, private: false, model: 'sonnet', effort: 'low', folder: '/b', text: 'Tidy the notes', mode: 'manual', ownMode: false, nonce: 'watch-80' }]);
 assert.strictEqual(out[0].DATA, 'started');
-assert.ok(watch('start', '', '7\x1f0\x1f1\x1f0\x1f0\x1fHi')[0].ERROR && !asked.length);
-assert.deepStrictEqual(rows(watch('new')[0])[0], ['0', '1', '1', '1']);  // Only the folder is remembered. Opus is for Claude Code, and Sonnet for chats.
-watch('start', '', '0\x1f2\x1f0\x1f1\x1f0\x1fHi');
+assert.ok(watch('start', '', '7\x1f0\x1f1\x1f0\x1f0\x1f0\x1fHi')[0].ERROR && !asked.length);
+assert.deepStrictEqual(rows(watch('new')[0])[0], ['0', '1', '1', '1', '0']);  // Only the folder is remembered. Opus is for Claude Code, and Sonnet for chats.
+watch('start', '', '0\x1f2\x1f0\x1f1\x1f0\x1f0\x1fHi');
 assert.deepStrictEqual([asked[0].chat, asked[0].private, asked[0].folder], [true, false, '']);
 var kept = store.started;
-watch('start', '', '1\x1f2\x1f0\x1f1\x1f1\x1fA secret\x1f!');
+watch('start', '', '1\x1f2\x1f0\x1f1\x1f1\x1f0\x1fA secret\x1f!');
 assert.deepStrictEqual([asked[0].chat, asked[0].private, asked[0].text], [true, true, 'A secret !']);
 assert.strictEqual(store.started, kept);  // Nothing of an incognito one stays on the phone.
 answers.end = ok({ status: 'ended' });
 assert.strictEqual(watch('end', 's1', '', 81)[0].DATA, 'ended');
 assert.deepStrictEqual(asked, [{ op: 'end', id: 's1', nonce: 'watch-81' }]);
 function set(m) { m.type = 'start'; handlers.configmessage({ data: m, respond: function () {} }); }
-set({ model: 'last', chatModel: 'last', effort: 'last' });
-assert.deepStrictEqual(rows(watch('new')[0]).slice(0, 3), [['1', '1', '0', '1'], ['m', 'Opus', '2'], ['m', 'Sonnet', '0']]);
-set({ model: 'computer', chatModel: 'opus', effort: 'computer' });
-assert.deepStrictEqual(rows(watch('new')[0]).slice(0, 3), [['1', '1', '0', '1'], ['m', 'Opus', '2'], ['m', 'Sonnet', '1']]);
+set({ model: 'last', chatModel: 'last', effort: 'last', asks: 'last' });
+assert.deepStrictEqual(rows(watch('new')[0]).slice(0, 3), [['1', '1', '0', '1', '2'], ['m', 'Opus', '2'], ['m', 'Sonnet', '0']]);
+set({ model: 'computer', chatModel: 'opus', effort: 'computer', asks: 'acceptEdits' });
+assert.deepStrictEqual(rows(watch('new')[0]).slice(0, 3), [['1', '1', '0', '1', '1'], ['m', 'Opus', '2'], ['m', 'Sonnet', '1']]);
 set({ model: 'opus', effort: 'low', asks: 'own' });
 set({ model: 'nonsense' });
-assert.deepStrictEqual(rows(watch('new')[0]).slice(0, 2), [['0', '1', '0', '1'], ['m', 'Opus', '0']]);
-watch('start', '', '0\x1f0\x1f0\x1f0\x1f0\x1fHi');
-assert.strictEqual(asked[0].ownMode, true);
+said = rows(watch('new')[0]);
+assert.deepStrictEqual(said.slice(0, 2), [['0', '1', '0', '1', '0'], ['m', 'Opus', '0']]);
+assert.deepStrictEqual(said.filter(function (r) { return r[0] === 'p'; }).map(function (r) { return r[1]; }), ["Computer's choice", 'Auto', 'Accept edits', 'Ask me']);
+watch('start', '', '0\x1f0\x1f0\x1f0\x1f0\x1f0\x1fHi');
+assert.deepStrictEqual([asked[0].ownMode, asked[0].mode], [true, 'own']);
+// The setting from before 0.3.0, and a bridge from then.
+store.settings = JSON.stringify(Object.assign(JSON.parse(store.settings), { asks: 'ask' }));
+assert.strictEqual(rows(watch('new')[0])[0][4], '2');
+delete answers.options.body.modes;
+assert.ok(!rows(watch('new')[0]).some(function (r) { return r[0] === 'p'; }));
+watch('start', '', '0\x1f0\x1f0\x1f0\x1f0\x1f0\x1fHi');
+assert.deepStrictEqual([asked[0].ownMode, asked[0].mode], [false, 'manual']);
 
 store.settings = '{}';
 assert.strictEqual(watch('state')[0].CMD, 'setup');
