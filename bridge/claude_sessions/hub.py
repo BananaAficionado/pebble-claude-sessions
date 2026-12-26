@@ -12,6 +12,7 @@ import threading
 import time
 from collections import OrderedDict
 
+from .modes import Modes
 from .sessions import plain
 
 DETAIL = 1500  # As much of a request as the watch is sent.
@@ -54,6 +55,7 @@ class Pending:
         self.helper = bool(payload.get("agent_id"))
         self.at = time.time()
         self.output = None
+        self.mode = ""  # What to change the session to as well.
         self.answers = {}
         self.waited = False  # The session has been seen waiting since this was asked.
 
@@ -98,6 +100,7 @@ class Hub:
         self.queued = {}
         self.windows = {}
         self.finals = {}
+        self.modes = Modes()
         self._sent = OrderedDict()
         self._decided = OrderedDict()
 
@@ -129,6 +132,7 @@ class Hub:
         size = (payload.get("context_window") or {}).get("context_window_size")
         if size:
             self.windows[sid] = size
+        self.modes.heard(sid, payload.get("permission_mode"), bool(payload.get("agent_id")))
         if payload.get("hook_event_name") == "PermissionRequest":
             self._permission(conn, payload)
         elif payload.get("hook_event_name") == "Stop":
@@ -170,7 +174,10 @@ class Hub:
             with self.changed:
                 self.pending.pop(p.id, None)
             # With nothing to say, the hook ends and changes nothing.
-            self._answer(conn, {"output": {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": p.output}}} if p.output else {})
+            took = self._answer(conn, {"output": {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": p.output}}} if p.output else {})
+            if took and p.mode:
+                # A guess until its next event, which says for sure.
+                self.modes.heard(p.session, p.mode)
         finally:
             with self.changed:
                 self.pending.pop(p.id, None)
@@ -237,7 +244,8 @@ class Hub:
             raise Refused("Already answered, or no longer needed.")
         return p
 
-    def decide(self, rid, allow, nonce):
+    def decide(self, rid, allow, nonce, mode=""):
+        """With `mode`, a yes also changes how much the session asks from then on."""
         def act():
             p = self._find(rid)
             if p.questions and allow:
@@ -245,6 +253,9 @@ class Hub:
             if allow is True:
                 # Exactly what was asked for and shown, this once. Nothing is added to the permission rules.
                 p.output = {"behavior": "allow", "updatedInput": p.given}
+                p.mode = "" if p.helper or p.tool == "ExitPlanMode" else mode or self.modes.wanted(p.session)
+                if p.mode:
+                    p.output["updatedPermissions"] = [{"type": "setMode", "mode": p.mode, "destination": "session"}]
             elif allow is False:
                 p.output = {"behavior": "deny", "message": "The user said no, from their Pebble watch."}
             else:
@@ -259,7 +270,7 @@ class Hub:
         if allow is True and self.sessions and nonce in self._decided:
             p = self._decided[nonce][0]
             if self.sessions.refused(p.session, p.tool, p.given):
-                raise Refused("Claude Code's safety check refused it. It can't be allowed in incognito.")
+                raise Refused("Claude Code's safety check refused it. It can't be allowed from the watch.")
         return out
 
     def _taken(self, p, since):

@@ -76,6 +76,7 @@ class Turn:
 
     def __init__(self, prompt=""):
         self.prompt = prompt
+        self.mode, self.mode_at = "", 0  # See modes.py.
         self.steps = []      # [what, state]
         self.activity = ""
         self.message = ""
@@ -152,10 +153,13 @@ class Transcript:
         elif kind == "last-prompt" and not turn.prompt:
             turn.prompt = str(e.get("lastPrompt") or "")
         elif kind == "user":
-            words = typed(e)
+            words, before = typed(e), turn
             if words is not None:
                 turn = self.turn = Turn(words)
                 turn.began = when(e.get("timestamp"))
+                turn.mode, turn.mode_at = before.mode, before.mode_at
+            if e.get("permissionMode") and not e.get("isSidechain"):
+                turn.mode, turn.mode_at = "manual" if e["permissionMode"] == "default" else str(e["permissionMode"]), when(e.get("timestamp"))
             if not e.get("isSidechain"):
                 turn.at = when(e.get("timestamp")) or turn.at
                 content = (e.get("message") or {}).get("content")
@@ -234,6 +238,11 @@ class Sessions:
             found = glob.glob(os.path.join(claude_home(), "projects", "*", glob.escape(sid) + ".jsonl"))
             path = self._paths[sid] = max(found, key=os.path.getmtime) if found else None
         return path
+
+    def path(self, sid):
+        """Its transcript, or None."""
+        with self._lock:
+            return self._path(sid)
 
     def transcript(self, sid):
         with self._lock:
@@ -322,9 +331,11 @@ class Sessions:
         out = []
         for d in self._files():
             turn, title, tokens = self.transcript(d["sessionId"])
+            live = self.live.get(d["sessionId"])
             out.append({"id": d["sessionId"], "status": self._status(d), "cwd": d.get("cwd") or "", "turn": turn, "tokens": tokens,
                         "title": title or d.get("name") or os.path.basename(d.get("cwd") or "") or "Session",
-                        "remote": bool(d.get("bridgeSessionId")), "private": d["sessionId"] in self.live, "chat": getattr(self.live.get(d["sessionId"]), "chat", False), "job": str(d.get("jobId") or ""),
+                        "remote": bool(d.get("bridgeSessionId")), "private": bool(live), "chat": getattr(live, "chat", False),
+                        "live": live, "desktop": str(d.get("entrypoint") or "").startswith("claude-desktop"), "job": str(d.get("jobId") or ""),
                         "began": turn.began or (d.get("statusUpdatedAt") or 0) / 1000,
                         "at": turn.at or (d.get("statusUpdatedAt") or d.get("startedAt") or 0) / 1000})
         # The same session can be left in two files for a moment after a restart.

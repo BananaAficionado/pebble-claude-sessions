@@ -60,17 +60,29 @@ class Service:
         return {"id": s["id"], "title": s["title"], "state": state, "line": shorten(line, 90), "at": s["at"], "remote": s["remote"],
                 "seconds": max(0, int(end - s["began"])) if s["began"] else 0, "running": state not in ("asks", "done"),
                 "canReply": s["private"] or self.hub.can_wake(s["id"]) or s["status"] in BUSY,
-                "private": s["private"], "chat": s["chat"] or bool(self.starts) and self.starts.is_chat(s["job"]),
+                "private": s["private"], "side": s["live"].side if s["private"] else "", "chat": s["chat"] or bool(self.starts) and self.starts.is_chat(s["job"]),
                 "step": [step + 1 if step is not None else sum(x[1] == "completed" for x in t.steps), len(t.steps)]}
+
+    def _modes(self, s):
+        """What it can be changed to from the watch. A chat has nothing to ask about."""
+        if s["private"] and (s["chat"] or s["live"].side) or self.starts and self.starts.is_chat(s["job"]):
+            return []
+        return self.hub.modes.choices(s, bool(self.starts) and self.starts.is_guarded(s["job"]))
+
+    def _mode(self, s):
+        return (s["live"].mode, "") if s["private"] else self.hub.modes.shown(s["id"], s["turn"])
 
     def _look(self):
         running = self.sessions.running()
         with self.hub.changed:
             asks = [p.describe() for p in self.hub.pending.values() if p.output is None]
             names = {p.session: p.cwd for p in self.hub.pending.values()}
+        self.hub.modes.tidy({s["id"] for s in running})
+        easier = {s["id"] for s in running if "auto" in self._modes(s) and self._mode(s)[0] != "auto"}
         rows = [self._row(s, [a for a in asks if a["session"] == s["id"]]) for s in running]
         titles = {r["id"]: r["title"] for r in rows}
         for a in asks:
+            a["easier"] = a["kind"] == "permission" and not a["helper"] and a["session"] in easier
             a["name"] = titles.get(a["session"]) or names.get(a["session"], "").rstrip("/").rsplit("/", 1)[-1] or "A session"
         rows.sort(key=lambda r: (r["state"] != "needs", -r["at"]))
         return {"sessions": rows, "asks": asks}
@@ -79,7 +91,7 @@ class Service:
         """What each session is doing, without having anything summarised for it."""
         with self.hub.changed:
             asked = {p.session for p in self.hub.pending.values() if p.output is None}
-        rows = [{"title": "Incognito" if s["private"] else s["title"], "state": self._state(s, s["id"] in asked), "at": s["at"]} for s in self.sessions.running()]
+        rows = [{"title": "Side chat" if s["private"] and s["live"].side else "Incognito" if s["private"] else s["title"], "state": self._state(s, s["id"] in asked), "at": s["at"]} for s in self.sessions.running()]
         return sorted(rows, key=lambda r: (r["state"] != "needs", -r["at"]))
 
     def state(self, seen="", wait=0):
@@ -97,9 +109,7 @@ class Service:
                 self.hub.changed.wait(min(1, left))
 
     def session(self, sid):
-        s = next((s for s in self.sessions.running() if s["id"] == sid), None)
-        if not s:
-            raise Refused("That session has closed.")
+        s = self._find(sid)
         t = s["turn"]
         with self.hub.changed:
             asks = [p.describe() for p in self.hub.pending.values() if p.session == sid and p.output is None]
@@ -116,12 +126,28 @@ class Service:
         else:
             summary, by = "" if working else shorten(message, 240), "start"
         offers = [] if working else t.offers
-        general = CHATTING if row["chat"] else GENERAL
+        general = CHATTING if row["chat"] or row["side"] else GENERAL
+        mode, then = self._mode(s)
         window = self.hub.windows.get(sid)
         row.update(prompt=shorten(t.prompt, 160), activity=shorten(t.activity, 120) if working else "", steps=t.steps, wrote=sum(t.wrote.values()), by=by, coming=coming,
                    summary=summary, ask=t.ask, message=message[:FULL] if message != summary else "", cut=max(0, len(message) - FULL), offers=offers,
-                   general=[g for g in general if g not in offers], queued=waiting, tokens=s["tokens"], window=window or 0, asks=[a["id"] for a in asks])
+                   general=[g for g in general if g not in offers], queued=waiting, tokens=s["tokens"], window=window or 0, asks=[a["id"] for a in asks],
+                   mode="" if row["chat"] or row["side"] else mode, then=then, modes=self._modes(s), desktop=s["desktop"], canSide=bool(self.starts and self.starts.incognito) and not s["private"])
         return row
+
+    def _find(self, sid):
+        s = next((s for s in self.sessions.running() if s["id"] == sid), None)
+        if not s:
+            raise Refused("That session has closed.")
+        return s
+
+    def _change(self, s, mode, nonce):
+        """"changed", or "next" if it waits for the next yes."""
+        if mode not in self._modes(s):
+            raise Refused("Change that one on your computer.")
+        if s["private"]:
+            return s["live"].choose(mode)
+        return self.hub.once(nonce, lambda: self.hub.modes.choose(s["id"], s["turn"], mode))
 
     def handle(self, r):
         op = r.get("op")
@@ -134,22 +160,32 @@ class Service:
         if op == "options" and self.starts:
             return self.starts.options()
         nonce = str(r.get("nonce") or "")
-        if op in ("reply", "decide", "answer", "start", "end") and not nonce:
+        if op in ("reply", "decide", "answer", "start", "side", "mode", "end") and not nonce:
             raise Refused("That request had no number.")
         if op == "reply":
             sid = str(r.get("id"))
-            s = next((s for s in self.sessions.running() if s["id"] == sid), None)
-            if not s:
-                raise Refused("That session has closed.")
+            s = self._find(sid)
             if s["private"]:
                 return {"status": self.starts.incognito.reply(sid, r.get("text") or "", nonce)}
             return {"status": self.hub.reply(sid, r.get("text") or "", s["status"] in BUSY, nonce)}
         if op == "decide":
-            return {"status": self.hub.decide(str(r.get("id")), r.get("allow"), nonce)}
+            rid, mode = str(r.get("id")), str(r.get("mode") or "")
+            with self.hub.changed:
+                asked = self.hub.pending.get(rid)
+            if mode and asked and mode not in self._modes(self._find(asked.session)):
+                raise Refused("Change that one on your computer.")
+            return {"status": self.hub.decide(rid, r.get("allow"), nonce, mode)}
+        if op == "mode":
+            return {"status": self._change(self._find(str(r.get("id"))), str(r.get("mode")), nonce)}
         if op == "answer":
             return {"status": self.hub.answer(str(r.get("id")), r.get("number"), r.get("text") or "", nonce)}
         if op == "start" and self.starts:
-            return {"status": self.starts.start(r.get("model"), r.get("effort"), r.get("folder"), r.get("text") or "", nonce, r.get("ownMode") is True, r.get("chat") is True, r.get("private") is True)}
+            # Watch apps before 0.3.0 only say whether to leave it to Claude Code, and otherwise promise that it asks.
+            mode = str(r.get("mode") or ("own" if r.get("ownMode") is True else "manual"))
+            return {"status": self.starts.start(r.get("model"), r.get("effort"), r.get("folder"), r.get("text") or "", nonce, mode, r.get("chat") is True, r.get("private") is True)}
+        if op == "side" and self.starts:
+            s = self._find(str(r.get("id")))
+            return {"status": "started", "id": self.starts.side(s, self.sessions.path(s["id"]), r.get("text") or "", nonce)}
         if op == "end" and self.starts and self.starts.incognito:
             return {"status": self.starts.incognito.end(str(r.get("id")))}
         raise Refused("The bridge doesn't know how to do that. Is it up to date?")

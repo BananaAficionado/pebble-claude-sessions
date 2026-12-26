@@ -5,6 +5,7 @@ carries on as if it weren't there. Only the standard library, so any Python 3 wi
 
   PermissionRequest  waits for Allow or Deny. The usual prompt stays open on the computer, and the first answer wins.
   Stop               waits in the background for a reply. Exit code 2 wakes the session and shows Claude the reply.
+  PreToolUse         only in sessions started from the watch: asks first, if the watch has said that it should (modes.py).
 """
 
 import json
@@ -14,6 +15,8 @@ import socket
 import sys
 import time
 
+# What never needs asking about. Anything else does, so that a tool this doesn't know of isn't let through.
+HARMLESS = {"Read", "Grep", "Glob", "Agent", "Task", "TaskCreate", "TaskGet", "TaskList", "TaskOutput", "TaskUpdate", "TodoWrite", "ToolSearch", "AskUserQuestion", "EnterPlanMode", "ExitPlanMode"}
 GIVE_UP = 600  # How long a finished session keeps looking for a bridge that has gone away.
 
 
@@ -47,8 +50,28 @@ def ask(payload):
         s.close()
 
 
+def ask_first(payload):
+    """The file says what the mode should be, and what it was. Once it's neither, somebody has changed it on the computer."""
+    path = os.path.join(home(), "asks", os.path.basename(str(payload.get("session_id") or "none")))
+    try:
+        with open(path) as f:
+            wanted, was = f.read().split()
+    except (OSError, ValueError):
+        return
+    mode = payload.get("permission_mode")
+    if ("manual" if mode == "default" else mode) != was:
+        if not payload.get("agent_id"):
+            os.remove(path)
+    elif payload.get("tool_name") not in HARMLESS:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask",
+                                                 "permissionDecisionReason": "You asked for this on your Pebble watch."}}))
+
+
 def main():
     payload = json.load(sys.stdin)
+    if payload.get("hook_event_name") == "PreToolUse":
+        ask_first(payload)
+        return 0
     # Only what's needed to know it's still the same session if the bridge restarts.
     answer = ask(payload)
     if payload.get("hook_event_name") == "Stop":

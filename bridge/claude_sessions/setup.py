@@ -118,6 +118,15 @@ def hooks():
             "Stop": [{"hooks": [{**hook_command(), "asyncRewake": True, "timeout": HOURS_12}]}]}
 
 
+def guard():
+    """For a session started from the watch: what it runs before each tool. Nearly always there's nothing to do, so the shell
+    finds that out, which takes a few thousandths of a second."""
+    program = hook_command()
+    words = [program["command"], *program["args"]]
+    check = f'[ -n "$(ls {shlex.quote(os.path.join(home(), "asks"))} 2>/dev/null)" ] && [ -e {shlex.quote(words[-1])} ] || exit 0; exec {shlex.join(words)}'
+    return {"PreToolUse": [{"hooks": [{"type": "command", "command": "/bin/sh", "args": ["-c", check], "timeout": 20}]}]}
+
+
 def ours(group):
     """Either kind, wherever it was installed from, so there are never two."""
     return any(str(a).endswith(("/claude_sessions/hook.py", "/claude-sessions/hook.sh")) or a == script() for h in group.get("hooks", []) for a in h.get("args") or [])

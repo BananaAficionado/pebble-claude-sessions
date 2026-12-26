@@ -6,6 +6,7 @@
 import json
 import os
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -18,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "bridge"), os.path.join(ROOT, "tests")]
 from claude_sessions import hub as hubs  # noqa: E402
-from claude_sessions import sessions, starts, summaries, usage  # noqa: E402
+from claude_sessions import sessions, setup, starts, summaries, usage  # noqa: E402
 from claude_sessions.secure import Channel  # noqa: E402
 from claude_sessions.server import phone_server, serve_hooks  # noqa: E402
 from claude_sessions.service import Service  # noqa: E402
@@ -80,9 +81,10 @@ class Fake:
     """Stands in for the sessions on this computer."""
     now = "idle"
     moves = True  # Whether it goes by what's decided.
+    desktop = False
 
     def running(self):
-        return [{"id": "s1", "status": self.now, "cwd": "/x", "turn": sessions.Turn("Hi"), "tokens": 5, "title": "One", "remote": False, "private": False, "chat": False, "job": "", "at": 1, "began": 0}]
+        return [{"id": "s1", "status": self.now, "cwd": "/x", "turn": sessions.Turn("Hi"), "tokens": 5, "title": "One", "remote": False, "private": False, "chat": False, "live": None, "desktop": self.desktop, "job": "", "at": 1, "began": 0}]
 
     def status(self, sid):
         return self.now
@@ -135,6 +137,61 @@ class Bridge(unittest.TestCase):
                 return found
             time.sleep(0.05)
         self.fail("wrong number of requests")
+
+    def test_changing_how_much_it_asks(self):
+        with unittest.mock.patch.dict(os.environ, CLAUDE_SESSIONS_HOME=self.folder.name):
+            view = lambda: self.phone.ask({"op": "session", "id": "s1"})  # noqa: E731
+            change = lambda mode, n, **k: self.phone.ask({"op": "mode", "id": "s1", "mode": mode, "nonce": n}, **k)  # noqa: E731
+            self.assertEqual((view()["mode"], view()["modes"]), ("", []))  # Not known yet.
+            self.assertIn("error", change("auto", "1", fine=False))
+            s = self.hook(hook_event_name="PermissionRequest", tool_name="Bash", tool_input={"command": "ls"}, permission_mode="default")
+            ask = self.asks()[0]
+            self.assertTrue(ask["easier"])
+            self.assertEqual((view()["mode"], view()["modes"]), ("manual", ["auto", "acceptEdits", "manual"]))
+            self.assertIn("error", change("bypassPermissions", "2", fine=False))
+            self.assertIn("error", self.phone.ask({"op": "decide", "id": ask["id"], "allow": True, "mode": "bypassPermissions", "nonce": "3"}, fine=False))
+            # Looser goes with the next yes, and never before it.
+            self.assertEqual(change("acceptEdits", "4")["status"], "next")
+            self.assertEqual((view()["mode"], view()["then"]), ("manual", "acceptEdits"))
+            self.phone.ask({"op": "decide", "id": ask["id"], "allow": True, "mode": "auto", "nonce": "5"})
+            decision = self.answer(s)["output"]["hookSpecificOutput"]["decision"]
+            self.assertEqual(decision["updatedPermissions"], [{"type": "setMode", "mode": "auto", "destination": "session"}])
+            self.asks(0)
+            self.assertEqual((view()["mode"], view()["modes"]), ("auto", ["auto"]))  # This one can't be made stricter from here.
+            # A no changes nothing.
+            s = self.hook(hook_event_name="PermissionRequest", tool_name="Bash", tool_input={}, permission_mode="default")
+            ask = self.asks()[0]
+            self.phone.ask({"op": "decide", "id": ask["id"], "allow": False, "mode": "auto", "nonce": "6"})
+            self.assertNotIn("updatedPermissions", self.answer(s)["output"]["hookSpecificOutput"]["decision"])
+            # Neither a subagent nor the desktop app's own session can be changed.
+            self.asks(0)
+            s = self.hook(hook_event_name="PermissionRequest", tool_name="Bash", tool_input={}, permission_mode="default", agent_id="a")
+            self.assertFalse(self.asks()[0]["easier"])
+            s.close()
+            self.asks(0)
+            self.sessions.desktop = True
+            self.assertEqual((view()["mode"], view()["modes"]), ("manual", []))
+
+    def test_asking_more_does_not_wait(self):
+        with unittest.mock.patch.dict(os.environ, CLAUDE_SESSIONS_HOME=self.folder.name):
+            modes, turn = self.hub.modes, sessions.Turn()
+            turn.mode, turn.mode_at = "auto", 1
+            before = {"hook_event_name": "PreToolUse", "session_id": "s1", "tool_name": "Bash", "permission_mode": "auto"}
+            self.assertEqual(modes.choose("s1", turn, "manual"), "changed")
+            self.assertEqual(modes.shown("s1", turn), ("manual", ""))
+            guard = setup.guard()["PreToolUse"][0]["hooks"][0]
+
+            def tool(**changes):
+                r = subprocess.run([guard["command"], *guard["args"]], input=json.dumps({**before, **changes}), capture_output=True, text=True)
+                self.assertEqual((r.returncode, r.stderr), (0, ""))
+                return "ask" in r.stdout
+            self.assertEqual([tool(), tool(tool_name="Read"), tool(tool_name="NewTool"), tool(session_id="s2"), tool(session_id="../config")], [True, False, True, False, False])
+            self.assertFalse(tool(permission_mode="default"))  # It has changed, so there's nothing left to do.
+            self.assertFalse(tool())
+            modes.choose("s1", turn, "manual")
+            self.assertEqual(modes.choose("s1", turn, "auto"), "changed")  # Thought better of.
+            self.assertFalse(tool())
+            self.assertEqual(modes._path("../x"), "")
 
     def test_the_socket_is_private(self):
         self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o600)
@@ -268,7 +325,7 @@ class Following(unittest.TestCase):
             self.write(json.dumps({"type": "assistant", "effort": effort, "cwd": good, "message": {"model": model}}))
         program = self.folder + "/claude"
         with open(program, "w") as f:
-            f.write(f'#!/bin/sh\nprintf "%s|" "$PWD" "$@" >> {self.folder}/ran\n')
+            f.write(f'#!/bin/sh\nprintf "%s\\0" "$PWD" "$@" >> {self.folder}/ran\n')
         os.chmod(program, 0o755)
         s = starts.Starts()
         o = s.options()
@@ -277,11 +334,18 @@ class Following(unittest.TestCase):
             for given in (("opus", "high", bad, "Hi"), ("opus; rm", "high", good, "Hi"), ("opus", "ultra", good, "Hi"), ("opus", "high", good, " ")):
                 with self.assertRaises(hubs.Refused):
                     s.start(*given, "x")
+            for mode in ("bypassPermissions", "dontAsk", ""):
+                with self.assertRaises(hubs.Refused):
+                    s.start("opus", "high", good, "Hi", "x", mode)
             s.start("opus", "high", good, "--dangerously-skip-permissions $(whoami)", "n")
             s.start("opus", "high", good, "--dangerously-skip-permissions $(whoami)", "n")
+            with open(self.folder + "/ran") as f:
+                ran = f.read().split("\0")
+            s.start("opus", "high", good, "Hi", "o", "own")
+        self.assertEqual(ran[1:10], ["--bg", "--model", "opus", "--effort", "high", "--name", "dangerously-skip-permissions $(whoami)", "--permission-mode", "auto"])
+        self.assertEqual((ran[10], list(json.loads(ran[11])["hooks"]), ran[12:]), ("--settings", ["PreToolUse"], ["--", "--dangerously-skip-permissions $(whoami)", ""]))
         with open(self.folder + "/ran") as f:
-            ran = f.read().split("|")
-        self.assertEqual(ran[1:], ["--bg", "--model", "opus", "--effort", "high", "--name", "dangerously-skip-permissions $(whoami)", "--permission-mode", "manual", "--", "--dangerously-skip-permissions $(whoami)", ""])
+            self.assertNotIn("--permission-mode", f.read().split("\0")[len(ran) - 1:])
 
     def test_a_chat_gets_no_tools_but_the_web(self):
         good, program = self.folder + "/good", self.folder + "/claude"
@@ -296,7 +360,7 @@ class Following(unittest.TestCase):
                 s.start("sonnet", "low", "", "Hi", "a", chat=True)
             with open(self.folder + "/.claude.json", "w") as f:
                 json.dump({"projects": {good: {"hasTrustDialogAccepted": True}}}, f)
-            s.start("sonnet", "low", "", "Hi", "b", own_mode=True, chat=True)
+            s.start("sonnet", "low", "", "Hi", "b", "own", chat=True)
             with self.assertRaises(hubs.Refused):  # Never kept by mistake, if it can't be done.
                 s.start("sonnet", "low", "", "Hi", "c", chat=True, private=True)
         with open(self.folder + "/ran") as f:

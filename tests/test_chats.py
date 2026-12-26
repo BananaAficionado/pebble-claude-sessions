@@ -3,6 +3,7 @@
   bridge/.venv/bin/python tests/test_chats.py /path/to/claude
 """
 
+import contextlib
 import glob
 import json
 import os
@@ -40,17 +41,19 @@ def left(folder, word):
     return subprocess.run(["grep", "-rlF", word, folder], capture_output=True, text=True).stdout.split()
 
 
-def main():
+@contextlib.contextmanager
+def bridge_with(model_class, port):
+    """A bridge and Claude Code of its own, in a folder of its own. Gives (folder, phone, bridge)."""
     program = sys.argv[1]
     folder = os.path.realpath(tempfile.mkdtemp(prefix="cs-", dir="/tmp"))
     for name in ("config", "work", "bridge"):
         os.makedirs(f"{folder}/{name}")
-    model = ThreadingHTTPServer(("127.0.0.1", 0), Model)
+    model = ThreadingHTTPServer(("127.0.0.1", 0), model_class)
     threading.Thread(target=model.serve_forever, daemon=True).start()
     os.environ.update(CLAUDE_CONFIG_DIR=f"{folder}/config", CLAUDE_SESSIONS_HOME=f"{folder}/bridge", CLAUDE_APP_USAGE=f"{folder}/none.json")
     from claude_sessions import setup
     key = "cd" * 32
-    for path, body in (("bridge/config.json", {"key": key, "port": 18796, "addresses": ["127.0.0.1"]}), ("config/settings.json", {"hooks": setup.hooks()}),
+    for path, body in (("bridge/config.json", {"key": key, "port": port, "addresses": ["127.0.0.1"]}), ("config/settings.json", {"hooks": setup.hooks()}),
                        ("config/.claude.json", {"projects": {f"{folder}/work": {"hasTrustDialogAccepted": True}}, "hasCompletedOnboarding": True,
                                                 "customApiKeyResponses": {"approved": ["made-up"], "rejected": []}})):
         with open(f"{folder}/{path}", "w") as f:
@@ -62,8 +65,22 @@ def main():
                               env={**os.environ, "HOME": folder, "CLAUDE_SESSIONS_CLAUDE": program, "CLAUDE_SESSIONS_TEST": "1", "ANTHROPIC_API_KEY": "made-up",
                                    "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{model.server_port}", "DISABLE_AUTOUPDATER": "1"})
     try:
-        phone = t.Phone("http://127.0.0.1:18796", key)
+        phone = t.Phone(f"http://127.0.0.1:{port}", key)
         until("the bridge answers", phone.up)
+        yield folder, phone, bridge
+    except BaseException:
+        print("Kept for a look:", folder)
+        raise
+    finally:
+        bridge.kill()
+        subprocess.run([program, "daemon", "stop", "--any"], capture_output=True, env={"HOME": folder, "PATH": "/usr/bin:/bin", "TMPDIR": folder, "CLAUDE_CONFIG_DIR": f"{folder}/config"})
+    time.sleep(0.5)
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+def main():
+    program = sys.argv[1]
+    with bridge_with(Model, 18796) as (folder, phone, bridge):
         options = phone.ask({"op": "options"})
         assert (options["kinds"], options["private"], options["models"][0]) == (["code", "chat"], True, "fable"), options
         rows = lambda: phone.ask({"op": "state"})["sessions"]  # noqa: E731
@@ -136,14 +153,6 @@ def main():
         bridge.kill()
         until("they end with the bridge, even if it's killed", lambda: not set(mine) & set(helper()))
         print("Chats and incognito work with", subprocess.run([program, "--version"], capture_output=True, text=True).stdout.strip())
-    except BaseException:
-        print("Kept for a look:", folder)
-        raise
-    finally:
-        bridge.kill()
-        subprocess.run([program, "daemon", "stop", "--any"], capture_output=True, env={"HOME": folder, "PATH": "/usr/bin:/bin", "TMPDIR": folder, "CLAUDE_CONFIG_DIR": f"{folder}/config"})
-    time.sleep(0.5)
-    shutil.rmtree(folder, ignore_errors=True)
 
 
 if __name__ == "__main__":
